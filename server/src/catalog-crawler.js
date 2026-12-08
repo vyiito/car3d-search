@@ -37,9 +37,9 @@ export function nextCatalogPages(html, currentUrl) {
   return [...next].sort((a, b) => a[1] - b[1]).map(([url]) => url)
 }
 
-export async function fetchCatalogPage(url, options = {}) {
+export async function fetchCatalogPage(url, options = {}, fetchPage = searchFetch) {
   const request = { ...options, signal: options.signal || AbortSignal.timeout(16000), headers: { 'user-agent': 'VJ3DSearch/1.0 (+https://github.com/vyiito/car3d-search)', accept: 'text/html,application/xhtml+xml', ...options.headers } }
-  let response = await searchFetch(url, request)
+  let response = await fetchPage(url, request)
   // One bounded retry for an upstream temporary response; never retry access challenges.
   if ([429, 502, 503, 504].includes(response.status) && Number(response.headers.get('retry-after') || 0) <= 1) {
     await response.body?.cancel()
@@ -51,7 +51,7 @@ export async function fetchCatalogPage(url, options = {}) {
       signal.addEventListener('abort', abort, { once: true })
       if (signal.aborted) abort()
     })
-    response = await searchFetch(url, request)
+    response = await fetchPage(url, request)
     if (response.ok && response.status !== 202) {
       const attempts = searchContext()?.requests || []
       for (const attempt of attempts.slice(0, -1)) if (attempt.url === String(url) && [429, 502, 503, 504].includes(attempt.status)) attempt.recovered = true

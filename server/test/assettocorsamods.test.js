@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assettoCorsaModsItems, searchAssettoCorsaMods } from '../src/assettocorsamods-adapter.js'
+import { assettoCorsaModsItems, searchAssettoCorsaMods as searchNative } from '../src/assettocorsamods-adapter.js'
 import { providers } from '../src/providers.js'
 import { prepareResults } from '../src/search-core.js'
 import { nextCatalogPages } from '../src/catalog-crawler.js'
@@ -8,6 +8,8 @@ import { withSearchContext } from '../src/search-context.js'
 import { readFile } from 'node:fs/promises'
 
 const provider = providers.find(p => p.id === 'assettocorsamods-io')
+// Fixtures inject a fetch-compatible transport; the live check exercises native HTTP/2.
+const searchAssettoCorsaMods = (query, limit) => searchNative(query, limit, { transport: globalThis.fetch })
 test('AssettoCorsaMods.io indexes individual cars, preserves original URL and does not infer price', () => {
   const html = '<a href="/cars/Street/mazda_rx_7_tcp_magic_high_boost_tune/"><img data-src="/images/rx7.jpg"><h3>Mazda RX-7 TCP Magic High Boost Tune</h3><span>Added 12 May 2023</span></a><a href="/tracks/USA/example/"><h3>Mazda track</h3></a><a href="/cars/Street/">Street</a>'
   const rows = assettoCorsaModsItems(html)

@@ -1,8 +1,10 @@
 import * as cheerio from 'cheerio'
 import { providers } from './providers.js'
 import { linkImages } from './preview-images.js'
-import { crawlCatalog, sameCatalogHost } from './catalog-crawler.js'
+import { crawlCatalog, sameCatalogHost, fetchCatalogPage } from './catalog-crawler.js'
 import { isGameQuery, vehicleQueryVariants } from './query-plan.js'
+import { searchFetch } from './search-context.js'
+import { http2Fetch } from './http2-fetch.js'
 
 const provider = providers.find(item => item.id === 'assettocorsamods-io')
 const clean = value => String(value || '').replace(/\s+/g, ' ').trim()
@@ -42,10 +44,11 @@ export function assettoCorsaModsItems(html, base = provider.baseUrl) {
   return [...items.values()]
 }
 
-export async function searchAssettoCorsaMods(query, limit = 60) {
+export async function searchAssettoCorsaMods(query, limit = 60, { transport = http2Fetch } = {}) {
   const variants = isGameQuery(query) ? [''] : vehicleQueryVariants(query)
   return crawlCatalog({
     seeds: variants.map(value => provider.buildUrl(value)), query, limit, provider, concurrency: 1, stopOnAccessDenied: true,
+    fetchPage: url => fetchCatalogPage(url, {}, (target, options) => searchFetch(target, options, transport)),
     parse: (html, base) => {
       const rows = assettoCorsaModsItems(html, base)
       if (!rows.length) {

@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio'
 import { pageImages } from './preview-images.js'
 import { providers } from './providers.js'
 import { warehouseModelResult } from './structured-adapters.js'
+import { sourceFetch as fetch } from './http2-fetch.js'
 
 const USER_AGENT = 'VJ3DSearch/0.6 (+https://github.com/vyiito/car3d-search)'
 const DIRECT_FILE_RE = /\.(?:zip|rar|7z|blend|fbx|obj|stl|3ds|max|c4d|dae|gltf|glb|3mf|kn5|skp|ma|mb|step|stp|dwg|dxf|unitypackage)(?:$|[?#])/i
