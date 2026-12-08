@@ -34,6 +34,8 @@ jobs:
       - run: node --check src/commerce-adapters.js
       - run: node --check src/cgtrader-adapter.js
       - run: node --check src/reference-adapter.js
+      - name: AssettoCorsaMods.io fixture tests
+        run: node --test test/assettocorsamods.test.js
       - name: Vertex regression · Funco F9
         run: |
           node --input-type=module <<'EOF'
@@ -120,4 +122,60 @@ jobs:
           if (!cg.results.length || !paid) process.exit(1)
           if (renderBad) process.exit(1)
           if (!nsx) process.exit(1)
+          EOF
+
+
+  assettocorsamods-live:
+    name: AssettoCorsaMods.io live validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Check robots policy before requesting the catalog
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.error, urllib.robotparser
+          base = 'https://assettocorsamods.io'
+          agent = 'VJ3DSearch'
+          request = urllib.request.Request(base + '/robots.txt', headers={'User-Agent': 'VJ3DSearch/1.0 (+https://github.com/vyiito/car3d-search)'})
+          parser = urllib.robotparser.RobotFileParser()
+          try:
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  parser.parse(response.read().decode('utf-8', errors='replace').splitlines())
+          except urllib.error.HTTPError as error:
+              if error.code not in (404, 410):
+                  raise
+              parser.parse([])
+          for path in ['/search/?partition=cars&r=Mazda%20RX-7', '/search/?page=2&partition=cars&r=Mazda%20RX-7', '/search/?partition=cars&r=Mazda', '/search/?page=2&partition=cars&r=Mazda']:
+              if not parser.can_fetch(agent, base + path):
+                  raise SystemExit('robots.txt disallows ' + path)
+          if parser.crawl_delay(agent) or parser.request_rate(agent):
+              raise SystemExit('robots.txt specifies request pacing; review adapter before live validation')
+          print('Search paths are not disallowed by the checked robots policy.')
+          PY
+      - name: Verify live search and previews
+        run: |
+          node --input-type=module <<'EOF'
+          import assert from 'node:assert/strict'
+          import { progressiveSearch } from './src/progressive-search.js'
+          const payload = await progressiveSearch('Mazda RX-7', { sourceIds: ['assettocorsamods-io'], perSource: 20 })
+          const source = payload.sources.find(item => item.provider === 'assettocorsamods-io')
+          const results = payload.results.filter(item => item.sourceId === 'assettocorsamods-io')
+          console.log(JSON.stringify({ source, results: results.map(({title, sourceUrl, imageUrl, game, price, isFree}) => ({title, sourceUrl, imageUrl, game, price, isFree})) }, null, 2))
+          assert.equal(source?.status, 'ok')
+          assert.ok(results.some(item => /mazda/i.test(item.title) && /rx[\s-]*7/i.test(item.title)), 'No matching RX-7')
+          assert.ok(results.some(item => item.imageUrl), 'No preview images')
+          for (const item of results) {
+            assert.equal(new URL(item.sourceUrl).hostname.replace(/^www\./,''), 'assettocorsamods.io')
+            assert.match(new URL(item.sourceUrl).pathname, /^\/cars\/[^/]+\/[^/]+\/?$/)
+            assert.equal(item.game, 'Assetto Corsa')
+            assert.equal(item.isFree, null)
+          }
           EOF

@@ -12,7 +12,10 @@ import { searchGta5 } from './gta5-adapter.js'
 import { searchWordPress, searchBlogger, searchShopify, searchBlenderKit, searchMediaFire, search3DRush, searchWarehouse } from './structured-adapters.js'
 import { searchBazaSections, searchRenderHubSections, searchWireSections, searchZifirSections, searchCGMoodSections, searchGallerySections, searchExportSections, searchCADSections } from './section-adapters.js'
 
+import { searchAssettoCorsaMods } from './assettocorsamods-adapter.js'
+
 const explicitAdapters = new Map([
+  ['assettocorsamods-io', searchAssettoCorsaMods],
   ['gta5-mods', searchGta5],
   ['3drush', search3DRush],
   ['3dwarehouse', searchWarehouse],

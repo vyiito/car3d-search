@@ -29,7 +29,7 @@ export function nextCatalogPages(html, currentUrl) {
     }
     if (stem(url) !== stem(current) && !blogger) return
     for (const [key, value] of current.searchParams) {
-      if (/^(?:q|s|query|search|searchkeyword|keywords|search-term|search_keywords|category|sort|type|features)$/i.test(key) && !url.searchParams.has(key)) url.searchParams.set(key, value)
+      if (/^(?:q|s|r|partition|query|search|searchkeyword|keywords|search-term|search_keywords|category|sort|type|features)$/i.test(key) && !url.searchParams.has(key)) url.searchParams.set(key, value)
     }
     const score = forward || blogger ? 0 : page
     if (!next.has(url.href) || score < next.get(url.href)) next.set(url.href, score)
@@ -66,10 +66,10 @@ export async function fetchCatalogPage(url, options = {}) {
 
 // Breadth first: each section gets a first page before any section gets a
 // second. Count matching unique models, not irrelevant cards or duplicates.
-export async function crawlCatalog({ seeds, query, limit = 60, provider, parse, discoverSections, maxPages = searchPageLimit(), fetchPage = fetchCatalogPage, concurrency = 2, prioritizeSearch = false }) {
+export async function crawlCatalog({ seeds, query, limit = 60, provider, parse, discoverSections, maxPages = searchPageLimit(), fetchPage = fetchCatalogPage, concurrency = 2, prioritizeSearch = false, stopOnAccessDenied = false }) {
   const queue = [...new Set(seeds)].map(url => ({ url, section: true })), visited = new Set(), failures = [], sections = new Set(seeds), items = new Map()
-  let pagesFetched = 0, hasMore = false, timeBudget = false
-  while (queue.length && visited.size < maxPages && items.size < limit) {
+  let pagesFetched = 0, hasMore = false, timeBudget = false, accessDenied = false
+  while (queue.length && visited.size < maxPages && items.size < limit && !accessDenied) {
     const queryPage = job => /\/search(?:\/|\?|$)|[?&](?:q|s|query|search_keywords)=/i.test(job.url)
     queue.sort((a, b) => (prioritizeSearch ? Number(queryPage(b)) - Number(queryPage(a)) : 0) || Number(b.section) - Number(a.section))
     if (searchContext()?.signal?.aborted) break
@@ -90,7 +90,10 @@ export async function crawlCatalog({ seeds, query, limit = 60, provider, parse, 
         const branches = discoverSections?.(document.html, document.finalUrl) || []
         for (const next of branches) if (sameCatalogHost(next, url) && !sections.has(next)) { sections.add(next); if (!visited.has(next) && !queue.some(job => job.url === next)) queue.push({ url: next, section: true }) }
         for (const next of nextCatalogPages(document.html, document.finalUrl)) if (!visited.has(next) && !queue.some(job => job.url === next)) queue.push({ url: next, section: false })
-      } catch (error) { failures.push({ url, error: error.message }) }
+      } catch (error) {
+        failures.push({ url, error: error.message })
+        if (stopOnAccessDenied && /\bHTTP\s+(?:401|402|403|429)\b|bloqueou a consulta automática|exige uma chave de API/i.test(error.message)) accessDenied = true
+      }
       // Publish each completed page so a slow sibling cannot erase its results at the deadline.
       searchCheckpoint({ results: [...items.values()].slice(0, limit), pagesFetched, hasMore: queue.length > 0 || items.size > limit || batch.length > 1, sections: [...sections], failedPages: [...failures] })
     }))
@@ -100,7 +103,7 @@ export async function crawlCatalog({ seeds, query, limit = 60, provider, parse, 
   hasMore = queue.length > 0 || items.size > limit
   return { results: prepareResults([...items.values()], query, provider, limit), pagesFetched, hasMore,
     sections: [...sections], failedPages: failures,
-    stopReason: timeBudget ? 'time-budget' : hasMore ? items.size >= limit ? 'result-limit' : 'page-limit' : failures.length ? 'failed-pages' : 'exhausted',
+    stopReason: accessDenied ? 'access-denied' : timeBudget ? 'time-budget' : hasMore ? items.size >= limit ? 'result-limit' : 'page-limit' : failures.length ? 'failed-pages' : 'exhausted',
     ...(pagesFetched ? {} : { error: failures[0]?.error || 'Nenhuma página do catálogo foi consultada.' }),
   }
 }
