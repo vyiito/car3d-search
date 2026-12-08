@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio'
 import pLimit from 'p-limit'
 import { providers } from './providers.js'
 import { pageImages } from './preview-images.js'
+import { sourceFetch as fetch } from './http2-fetch.js'
 
 function providerUrl(provider, value) {
   const url = new URL(value)
