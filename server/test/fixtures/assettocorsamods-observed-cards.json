@@ -1,0 +1,40 @@
+{
+  "query": "Mazda RX-7",
+  "firstPage": [
+    {
+      "href": "/cars/Street/mazda_rx_7_tcp_magic_high_boost_tune/",
+      "image": "/files/materials/109/img1.jpg",
+      "title": "Mazda RX-7 TCP Magic High Boost Tune"
+    },
+    {
+      "href": "/cars/Street/mazda_rx_7_high_boost/",
+      "image": "/files/materials/22076/img1.jpg",
+      "title": "Mazda RX-7 High Boost"
+    },
+    {
+      "href": "/cars/street/mazda_rx_8_mazdaspeed_2004/",
+      "image": "/files/materials/212/img1.jpg",
+      "title": "Mazda RX-8 Mazdaspeed 2004"
+    }
+  ],
+  "secondPage": [
+    {
+      "href": "/cars/drift/mazda_rx_7_bls_luxury_sports/",
+      "image": "/files/materials/582/img1.jpg",
+      "title": "Mazda RX-7 BLS Luxury Sports"
+    },
+    {
+      "href": "/cars/street/mazda_rx_7_sprit_r_type_a/",
+      "image": "/files/materials/607/img1.jpg",
+      "title": "Mazda RX-7 Sprit R Type A"
+    },
+    {
+      "href": "/cars/Time+Attack/mazda_rx_7_fd3s_20b_time_attack_v0_8/",
+      "image": "/files/materials/647/img1.jpg",
+      "title": "Mazda RX-7 FD3S 20B Time Attack v0.8"
+    }
+  ],
+  "secondPageUrl": "https://assettocorsamods.io/search/?partition=cars&r=Mazda+RX-7&page=2",
+  "observedOn": "2026-12-08",
+  "note": "Public card metadata observed in the normal browser, not a successful server HTTP fetch. Only three cards per page are retained."
+}

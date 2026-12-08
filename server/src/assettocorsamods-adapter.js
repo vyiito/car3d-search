@@ -45,7 +45,7 @@ export function assettoCorsaModsItems(html, base = provider.baseUrl) {
 export async function searchAssettoCorsaMods(query, limit = 60) {
   const variants = isGameQuery(query) ? [''] : vehicleQueryVariants(query)
   return crawlCatalog({
-    seeds: variants.map(value => provider.buildUrl(value)), query, limit, provider, concurrency: 1,
+    seeds: variants.map(value => provider.buildUrl(value)), query, limit, provider, concurrency: 1, stopOnAccessDenied: true,
     parse: (html, base) => {
       const rows = assettoCorsaModsItems(html, base)
       if (!rows.length) {
