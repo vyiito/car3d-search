@@ -2,7 +2,7 @@
 
 ## Situação
 
-O PR #21 continua como rascunho. A integração ainda não foi publicada.
+A integração cadastra a fonte e tenta consultar seu catálogo. Quando a fonte recusa o acesso, a interface mostra o bloqueio e oferece a busca no site original. Publicar esse cadastro não garante disponibilidade da consulta automática.
 
 A navegação normal no navegador abriu a busca pública por `Mazda RX-7`, mostrou 279 resultados da fonte e permitiu avançar para a página 2. Esse total inclui correspondências aproximadas, como RX-8; não representa 279 resultados exatos do VJ. Foram observados títulos, miniaturas e URLs individuais das duas páginas.
 
@@ -14,7 +14,7 @@ O processo Node local, com identificação `VJ3DSearch/1.0 (+https://github.com/
 
 O arquivo robots não restringe as rotas consultadas. Isso não remove a recusa HTTP nem substitui uma liberação da fonte. O sucesso no navegador não comprova acesso pelo backend.
 
-O serviço existente do Render permanece ligado à branch `main`, sem este adapter. A consulta desta fonte a partir desse processo remoto não foi executada nesta validação. Não houve alteração de configuração, novo serviço, deploy ou acesso a credenciais.
+O serviço existente do Render está ligado à branch `main`. A publicação usa o deploy automático desse serviço e do GitHub Pages. A consulta a partir do processo remoto deve ser verificada após o deploy; os testes locais não comprovam a disponibilidade nesse ambiente. Não é necessário criar serviços nem alterar credenciais ou configuração.
 
 ## Código e testes
 
@@ -27,10 +27,10 @@ O serviço existente do Render permanece ligado à branch `main`, sem este adapt
 
 O adapter segue somente páginas de carros e a paginação publicada, sem baixar arquivos de mods. Não usa cookies pessoais, extensões, proxies, alteração de identidade de navegador ou resolução de desafios.
 
-## Para concluir a ativação
+## Para liberar a consulta automática
 
 É necessário um acesso aceito pela fonte para o backend, por exemplo uma integração fornecida pelo responsável ou liberação das consultas identificadas do VJ. Nenhum contato externo foi enviado.
 
-Depois de obter esse acesso, executar a validação ao vivo, confirmar resultados e miniaturas pelo backend, testar outras consultas e só então publicar frontend e API. Os testes HTTP ao vivo continuam sendo necessários; não foram desativados para produzir um resultado verde.
+Depois de obter esse acesso, executar a validação ao vivo e confirmar resultados e miniaturas pelo backend. Enquanto persistir a recusa, o cadastro fica disponível com a limitação explícita e o link para a busca original. Os testes HTTP ao vivo continuam sendo necessários para confirmar a obtenção automática de modelos; não foram desativados para produzir um resultado verde.
 
 Referências: https://assettocorsamods.io/search/ , https://assettocorsamods.io/robots.txt e https://github.com/vyiito/car3d-search/pull/21 .
