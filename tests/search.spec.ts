@@ -350,6 +350,29 @@ test('GTA5-Mods participates in search and blocked sources offer the original si
   await expect(blocked.getByRole('button', { name: /Aprofundar/ })).toHaveCount(0)
 })
 
+test('maintenance notices remain distinct from blocked searches and retain healthy results', async ({ page }) => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
+    const coverage = { depth: 'standard', status: 'partial', hasMore: true, stopReason: 'access-backoff', totalAvailable: null, sections: [], requests: [], failedPages: [] }
+    const maintenance = { ...source('vertex-warehouse', 0), name: 'Vertex Warehouse', searchUrl: 'https://www.vertex-warehouse.com/search?query=BMW%20E36&type=fts', status: 'error', failureKind: 'maintenance', retryable: false, deferred: true, error: 'A Vertex Warehouse está em manutenção. Previsão anunciada pela fonte: 15 de dezembro de 2026.', coverage }
+    const blocked = { ...source('assettocorsamods-io', 0), name: 'AssettoCorsaMods.io', status: 'error', failureKind: 'blocked', retryable: false, error: 'A fonte bloqueou a consulta automática (HTTP 403).', coverage }
+    const events = [{ type: 'source', source: source('sketchfab', 1), results: [result(1)], completed: 1 }, ...[maintenance, blocked].map((source, index) => ({ type: 'source', source, results: [], completed: index + 2 })), { type: 'done', providerCount: 3, completed: 3 }]
+    await route.fulfill({ contentType: 'text/event-stream', body: events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('') })
+  })
+  await page.goto('/?q=BMW+E36')
+  await expect(page.locator('.card')).toHaveCount(1)
+  await page.locator('.sourceStatusSection > summary').click()
+  const maintenance = page.locator('.sourceCoverageCard').filter({ hasText: 'Vertex Warehouse' })
+  await expect(maintenance.locator('.coverageLabel')).toHaveText('Fonte em manutenção')
+  await expect(maintenance).toContainText('15 de dezembro de 2026')
+  await expect(maintenance).toContainText('A última consulta encontrou a fonte em manutenção.')
+  await expect(maintenance).not.toContainText('recusou uma consulta')
+  await expect(maintenance.getByRole('link', { name: /VER SITE DA FONTE/ })).toHaveAttribute('href', 'https://www.vertex-warehouse.com/search?query=BMW%20E36&type=fts')
+  await expect(maintenance.getByRole('button', { name: /Aprofundar/ })).toHaveCount(0)
+  const blocked = page.locator('.sourceCoverageCard').filter({ hasText: 'AssettoCorsaMods.io' })
+  await expect(blocked.locator('.coverageLabel')).toHaveText('Consulta automática bloqueada pela fonte')
+  await expect(blocked.getByRole('link', { name: /BUSCAR NO SITE/ })).toBeVisible()
+})
+
 test('a first-page result appears while its source is still searching and deferred access remains explicit', async ({ page }) => {
   await page.route(url => url.pathname === '/api/preview', route => route.fulfill({ status: 404, json: { error: 'No preview in fixture' } }))
   const model = result(1), initial = source('sketchfab', 1)

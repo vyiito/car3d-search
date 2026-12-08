@@ -64,8 +64,8 @@ function extractFlightStrings(html) {
 function extractJsonArrayAfter(text, marker) {
   const markerIndex = text.indexOf(marker)
   if (markerIndex < 0) return null
-  const start = text.indexOf('[', markerIndex + marker.length)
-  if (start < 0) return null
+  const start = markerIndex + marker.length + (text.slice(markerIndex + marker.length).match(/^\s*/)?.[0].length || 0)
+  if (text[start] !== '[') return null
   let depth = 0, inString = false, escaped = false
   for (let index = start; index < text.length; index += 1) {
     const char = text[index]
@@ -98,7 +98,7 @@ function parseInitialPage(html) {
       hasNext: /"isNextPage":true/.test(payload),
     }
   }
-  return { items: [], itemsPerPage: 11, hasNext: false }
+  throw new Error('O catálogo da Vertex Warehouse não foi reconhecido. A estrutura da página pode ter mudado.')
 }
 
 async function fetchText(url, options = {}, timeoutMs = 12000) {
@@ -107,7 +107,15 @@ async function fetchText(url, options = {}, timeoutMs = 12000) {
   try {
     const response = await fetch(url, { ...options, signal: controller.signal, redirect: 'follow' })
     if (!response.ok) throw new Error(`Vertex HTTP ${response.status}`)
-    return { text: await response.text(), finalUrl: response.url || url }
+    const text = await response.text(), finalUrl = response.url || url
+    const $ = cheerio.load(text)
+    if ((new URL(finalUrl).hostname === 'maintenance.vertex-warehouse.com' && /temporarily offline|maintenance|rebuilding/i.test($('body').text())) || /Vertex Warehouse.*(?:back soon|maintenance)/i.test($('title').text())) {
+      const announced = clean($('#launch-date').text())
+      const date = /^\d{1,2} [A-Za-z]+ \d{4}$/.test(announced) ? new Date(`${announced} 00:00:00 UTC`) : null
+      const forecast = date && Number.isFinite(date.getTime()) ? ` Previsão anunciada pela fonte: ${date.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}.` : ''
+      throw new Error(`SOURCE_MAINTENANCE: A Vertex Warehouse está em manutenção e seu catálogo está temporariamente offline.${forecast}`)
+    }
+    return { text, finalUrl }
   } finally { clearTimeout(timer) }
 }
 
@@ -195,7 +203,16 @@ export async function searchVertexNative(query, limit = 80) {
   const q = clean(query)
   if (q.length < 2) return { results: [], pagesFetched: 0 }
   const firstUrl = `${BASE}/search?query=${encodeURIComponent(q)}&type=fts`
-  const first = await fetchText(firstUrl, { headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9' } })
+  const headers = { 'user-agent': USER_AGENT, accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-US,en;q=0.9' }
+  let first
+  try { first = await fetchText(firstUrl, { headers }) }
+  catch (error) {
+    if (error.message !== 'Vertex HTTP 403') throw error
+    // This official status page contains no catalog. Never use it to retry denied catalog access.
+    try { await fetchText('https://maintenance.vertex-warehouse.com/', { headers, optional: true }, 3500) }
+    catch (noticeError) { if (noticeError.message.startsWith('SOURCE_MAINTENANCE: ')) throw noticeError }
+    throw error
+  }
   const parsed = parseInitialPage(first.text)
   const merged = []
   const seen = new Set()

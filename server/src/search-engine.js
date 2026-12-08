@@ -105,7 +105,7 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
         }
         const entry = { source, results }
         if (!options.signal?.aborted) {
-          const accessFailure = source.status === 'error' && ['blocked', 'access-required', 'rate-limit'].includes(source.failureKind)
+          const accessFailure = source.status === 'error' && ['blocked', 'access-required', 'rate-limit', 'maintenance'].includes(source.failureKind)
             && (!source.pagesFetched || source.failureKind !== 'blocked')
           const ttl = accessFailure ? source.failureKind === 'rate-limit' ? 60000 : accessBackoffMs : source.status === 'error' || source.coverage.status === 'partial' ? failureCacheTtlMs : cacheTtlMs
           if (accessFailure) { source.retryAt = new Date(Date.now() + ttl).toISOString(); backoff.set(provider.id, { until: Date.now() + ttl, checkedAt: source.checkedAt, failure: { ...failure } }) }

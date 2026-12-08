@@ -63,7 +63,7 @@ export interface SourceSearchStatus {
   searchUrl: string
   durationMs: number
   error?: string
-  failureKind?: 'access-required' | 'blocked' | 'timeout' | 'rate-limit' | 'temporary' | 'integration'
+  failureKind?: 'access-required' | 'blocked' | 'timeout' | 'rate-limit' | 'temporary' | 'integration' | 'maintenance'
   retryable?: boolean
   cached?: boolean
   stale?: boolean
