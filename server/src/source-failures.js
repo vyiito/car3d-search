@@ -1,6 +1,7 @@
 export function sourceFailure(error, requests = []) {
   const message = String(error || '')
   const statuses = requests.filter(request => !request.recovered).map(request => request.status)
+  if (message.startsWith('SOURCE_MAINTENANCE: ')) return { failureKind: 'maintenance', retryable: false, error: message.slice('SOURCE_MAINTENANCE: '.length) }
   if (/chave de API|acesso pago|payment required|x402/i.test(message) || statuses.includes(402)) return { failureKind: 'access-required', retryable: false, error: 'A fonte exige acesso de API autorizado ou pago. A busca no site original continua disponível.' }
   if (/não expõe um catálogo|unsupported-catalog|login required/i.test(message) || statuses.includes(401)) return { failureKind: 'access-required', retryable: false, error: 'A fonte exige login ou uma integração autorizada para consultar este catálogo.' }
   if (statuses.includes(403) || statuses.includes(202) || /HTTP (?:403|202)|bloqueou|access denied|cloudflare|captcha/i.test(message)) {
