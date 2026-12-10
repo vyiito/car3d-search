@@ -1,0 +1,54 @@
+name: Synchronize complete Assetto car catalog
+
+on:
+  push:
+    branches: ['codex/assetto-catalog-index']
+    paths: ['.github/workflows/assettocorsamods-catalog.yml']
+  schedule:
+    - cron: '15 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: assetto-complete-catalog
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  synchronize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ASSETTO_INDEX_OUTPUT: .qa/assettocorsamods.json.gz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix server
+      - name: Check the source robots policy
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.robotparser
+          base = 'https://assettocorsamods.io'
+          req = urllib.request.Request(base + '/robots.txt', headers={'User-Agent': 'VJ3DSearch/1.0 (+https://github.com/vyiito/car3d-search)'})
+          with urllib.request.urlopen(req, timeout=15) as response:
+              policy = urllib.robotparser.RobotFileParser()
+              policy.parse(response.read().decode('utf-8').splitlines())
+          for path in ['/cars/', '/cars/page2/']:
+              if not policy.can_fetch('VJ3DSearch', base + path):
+                  raise SystemExit('Source policy does not allow this catalog')
+          if policy.crawl_delay('VJ3DSearch') or policy.request_rate('VJ3DSearch'):
+              raise SystemExit('Source pacing policy requires review')
+          PY
+      - name: Collect every advertised car page
+        run: node scripts/sync-assettocorsamods.mjs
+      - name: Publish a complete snapshot without redeploying the application
+        run: node scripts/publish-assettocorsamods.mjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: assetto-catalog-checkpoint
+          path: .qa/assettocorsamods.json.gz
+          retention-days: 7

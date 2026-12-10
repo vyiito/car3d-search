@@ -79,3 +79,15 @@ test('other providers keep their existing fetch transport', async t => {
   assert.equal(await (await sourceFetch('https://example.com/model')).text(), 'Original')
   assert.equal(called, true)
 })
+
+test('a collector can reuse one HTTP/2 connection without sharing it across origins', async t => {
+  const connections = new Set()
+  const base = await origin(t, stream => { connections.add(stream.session); stream.respond({ ':status': 200 }); stream.end('Car') })
+  const session = http2.connect(base); session.on('error', () => {})
+  t.after(() => session.destroy())
+  const options = { session, sessionOrigin: base }
+  await Promise.all([http2Fetch(base + '/one', options), http2Fetch(base + '/two', options)])
+  assert.equal(connections.size, 1)
+  assert.equal(session.destroyed, false)
+  await assert.rejects(http2Fetch(base, { session, sessionOrigin: 'https://example.com' }), /origin/i)
+})

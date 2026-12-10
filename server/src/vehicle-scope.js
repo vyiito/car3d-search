@@ -1,5 +1,5 @@
 // Catalog provenance and game names do not establish what an asset depicts.
-const words = value => String(value || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\bcarpacks?\b/gi, 'car pack').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ')
+const words = (value, splitNames = true) => (splitNames ? String(value || '').replace(/([a-z])([A-Z])/g, '$1 $2') : String(value || '')).replace(/\bcarpacks?\b/gi, 'car pack').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ')
 const phrase = value => new RegExp(`\\b${words(value).replace(/ /g, '\\s+')}\\b`)
 
 export const VEHICLE_BRANDS = [
@@ -26,15 +26,43 @@ function hasVehicleIdentity(title) {
   return vehicleWords.test(title) || modelNames.test(title) || ambiguousVehicles.test(title) || brandPatterns.some(pattern => pattern.test(title))
 }
 
+export function isCatalogCar(result) {
+  if (result?.vehicleEvidence !== 'catalog' || result?.isModelListing !== true) return false
+  try { return /^\/cars\/[^/]*\/[^/]+\/?$/i.test(new URL(result.sourceUrl).pathname) } catch { return false }
+}
+
+function hasModelIdentity(title) {
+  if (modelNames.test(title) || ambiguousVehicles.test(title) || /\b(?:[a-z]{1,6}[ -]?\d+[a-z0-9]*|\d+[a-z]+|formula)\b/.test(title)) return true
+  const identity = title.replace(new RegExp(parts.source, 'g'), '').replace(/\b(?:garages?|road|track|circuit|pista|highway|car|race|drift|street|tuned|edition|version|spec)\b/g, '').trim()
+  return brandPatterns.some(pattern => pattern.test(identity) && identity.replace(pattern, '').trim().length > 0)
+}
+
+const overlappingNames = /\b(?:ford mustang dark horse|honda city|lincoln town car|plymouth road runner|488 pista|bumper car|mars rover|street machine|city (?:car|bus)|street (?:car|racing car)|(?:off )?road (?:car|vehicle)|track (?:car|edition|version|spec|rbms)|(?:track|race) ready|models textures|model with textures)\b/g
+
 export function isVehicleResult(result) {
   const title = words(result?.title)
   if (!title) return false
   let path = ''
   try { path = decodeURIComponent(new URL(result.sourceUrl).pathname) } catch {}
-  if (nonVehiclePath.test(path)) return false
+  const catalogCar = isCatalogCar(result)
+  // Track/Circuit inside a typed Cars collection describes the car class.
+  const subjectPath = catalogCar ? path.replace(/^\/cars\/(?:tracks?|circuits?)\//i, '/cars/race/') : path
+  if (nonVehiclePath.test(subjectPath)) return false
 
   // Preserve real vehicle names and modifiers that overlap with scene words.
-  let subject = title.replace(/\b(?:ford mustang dark horse|honda city|lincoln town car|488 pista|bumper car|mars rover|street machine|city (?:car|bus)|street (?:car|racing car)|(?:off )?road (?:car|vehicle)|track (?:car|edition|version|spec|rbms)|(?:track|race) ready|models textures|model with textures)\b/g, ' car ')
+  // Keep critical exclusions on the unmodified title, including compound names.
+  if (catalogCar && (/\b(?:maps?|mapas?|weapons?|rifles?|pistols?|chairs?|furniture|showrooms?)\b/.test(title) || otherAssets.test(title.replace(overlappingNames, ' car ')))) return false
+  let subject = catalogCar && hasModelIdentity(title) ? words(result.title, false) : title
+  subject = subject.replace(overlappingNames, ' car ')
+  if (catalogCar && hasModelIdentity(subject)) {
+    subject = subject.replace(/\b(?:road|track|pista|circuit|highway)\b/g, '')
+    const garage = /\bgarages?\b/.exec(subject)
+    if (garage && (hasModelIdentity(subject.slice(0, garage.index)) || hasModelIdentity(subject.slice(garage.index + garage[0].length)))) subject = subject.replace(/\bgarages?\b/g, '')
+    // A full car may name its engine, bodykit or wheel variant. A component
+    // listed as the subject ("Car seats of Ford Mustang") stays excluded.
+    const component = parts.exec(subject)
+    if (component && hasModelIdentity(subject.slice(0, component.index))) subject = subject.replace(new RegExp(parts.source, 'g'), '')
+  }
   // A publisher may use Circuit as a trim name for an actual typed car listing.
   if (result.vehicleEvidence === 'catalog' && /\d/.test(subject.split(' circuit')[0]) && hasVehicleIdentity(subject.split(' circuit')[0])) subject = subject.replace(/\bcircuit\b/g, '')
   if (environment.test(subject) || otherAssets.test(subject) || spam.test(subject) || sceneSubject.test(subject)) return false

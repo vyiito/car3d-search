@@ -90,6 +90,19 @@ test('navigation source selection uses IDs and brand navigation does not reload'
   await expect(page.locator('.card')).toHaveCount(12)
 })
 
+test('registered sources remain discoverable in filters even without current matches', async ({ page }) => {
+  await mockSearch(page, 2)
+  await page.goto('/?q=BMW+E36')
+  await expect(page.locator('.card')).toHaveCount(2)
+  const source = page.locator('.sourcesFacetSection').getByRole('button', { name: /AssettoCorsaMods\.io/ })
+  await expect(source).toBeVisible()
+  await expect(source).toContainText('0')
+  await page.locator('.topbar nav').getByRole('link', { name: 'FONTES', exact: true }).click()
+  await page.getByPlaceholder('Filtrar fontes...').fill('AssettoCorsaMods')
+  await expect(page.locator('.vjHubCard:visible')).toHaveCount(1)
+  await expect(page.locator('.vjHubCard:visible')).toContainText('AssettoCorsaMods.io')
+})
+
 test('unknown price, invalid year range, keyboard details and distinct favorites', async ({ page }) => {
   await mockSearch(page, 12)
   await page.goto('/?q=BMW+E36')
@@ -371,6 +384,40 @@ test('maintenance notices remain distinct from blocked searches and retain healt
   const blocked = page.locator('.sourceCoverageCard').filter({ hasText: 'AssettoCorsaMods.io' })
   await expect(blocked.locator('.coverageLabel')).toHaveText('Consulta automática bloqueada pela fonte')
   await expect(blocked.getByRole('link', { name: /BUSCAR NO SITE/ })).toBeVisible()
+})
+
+test('indexed catalogs show coverage and load every later result page without a fixed source ceiling', async ({ page }) => {
+  const requests: string[] = []
+  const rows = Array.from({ length: 5 }, (_, i) => ({ ...result(i), sourceId: 'assettocorsamods-io', source: 'AssettoCorsaMods.io', sourceType: 'game-mods', sourceUrl: `https://assettocorsamods.io/cars/street/bmw_e36_${i}/`, game: 'Assetto Corsa' }))
+  const indexedSource = (count: number, more: boolean) => ({ ...source('assettocorsamods-io', count), name: 'AssettoCorsaMods.io', pagesFetched: 0,
+    indexSnapshot: { generatedAt: '2026-12-08T12:00:00Z', totalModels: 18483, pagesFetched: 1233, totalPages: 1233, complete: true, totalMatches: 5, nextOffset: more ? 2 : null },
+    coverage: { depth: more ? 'standard' : 'expanded', status: more ? 'limited' : 'query-complete', hasMore: more, stopReason: more ? 'result-limit' : 'exhausted', totalAvailable: 5, sections: [], requests: [], failedPages: [] } })
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/search/stream') {
+      const events = [{ type: 'source', source: indexedSource(2, true), results: rows.slice(0, 2), completed: 1 }, { type: 'done', providerCount: 1, completed: 1 }]
+      await route.fulfill({ contentType: 'text/event-stream', body: events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('') })
+    } else if (url.pathname === '/api/search') {
+      requests.push(url.searchParams.get('indexOffset') || '')
+      await route.fulfill({ json: { results: rows.slice(2), sources: [indexedSource(3, false)], total: 3, providerCount: 1, searchedProviders: 1 } })
+    } else if (url.pathname === '/api/details') await route.fulfill({ json: { title: 'BMW E36 0', indexSnapshot: indexedSource(1, false).indexSnapshot, downloadActionUrl: rows[0].sourceUrl } })
+    else await route.fulfill({ status: 404, json: {} })
+  })
+  await page.goto('/?q=BMW+E36&source=assettocorsamods-io')
+  await expect(page.locator('.card')).toHaveCount(2)
+  await expect(page.locator('.indexedCatalogMore button')).toBeVisible()
+  await page.locator('.sourceStatusSection > summary').click()
+  const status = page.locator('.sourceCoverageCard').filter({ hasText: 'AssettoCorsaMods.io' })
+  await expect(status).toContainText('18.483 modelos')
+  await expect(status).toContainText('1233/1233 páginas coletadas')
+  await page.locator('.indexedCatalogMore button').click()
+  await expect(page.locator('.card')).toHaveCount(5)
+  expect(requests).toEqual(['2'])
+  await expect(status).toContainText('5 modelo(s)')
+  await expect(status).toContainText('Consulta ao índice concluída')
+  await expect(status.getByRole('button')).toHaveCount(0)
+  await page.locator('.card h3').first().click()
+  await expect(page.locator('.assetDetailStatus')).toContainText('DADOS DO CATÁLOGO')
 })
 
 test('a first-page result appears while its source is still searching and deferred access remains explicit', async ({ page }) => {

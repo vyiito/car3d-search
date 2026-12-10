@@ -3,6 +3,7 @@ import { pageImages } from './preview-images.js'
 import { providers } from './providers.js'
 import { warehouseModelResult } from './structured-adapters.js'
 import { sourceFetch as fetch } from './http2-fetch.js'
+import { assettoIndex } from './assettocorsamods-index.js'
 
 const USER_AGENT = 'VJ3DSearch/0.6 (+https://github.com/vyiito/car3d-search)'
 const DIRECT_FILE_RE = /\.(?:zip|rar|7z|blend|fbx|obj|stl|3ds|max|c4d|dae|gltf|glb|3mf|kn5|skp|ma|mb|step|stp|dwg|dxf|unitypackage)(?:$|[?#])/i
@@ -205,7 +206,19 @@ export async function getResultDetails(sourceId, sourceUrl) {
   }
 
 
-  const { html, finalUrl } = await fetchHtml(sourceUrl)
+  let page
+  try { page = await fetchHtml(sourceUrl) }
+  catch (error) {
+    if (sourceId === 'assettocorsamods-io') {
+      try {
+        const indexed = await assettoIndex.findModel(sourceUrl)
+        if (indexed) return { ...indexed.model, indexSnapshot: indexed.indexSnapshot, gallery: indexed.model.imageUrl ? [indexed.model.imageUrl] : [],
+          downloadUrl: null, downloadActionUrl: sourceUrl, downloadStatus: 'source', downloadCandidates: [], detailsFetchedAt: indexed.indexSnapshot.generatedAt }
+      } catch {}
+    }
+    throw error
+  }
+  const { html, finalUrl } = page
   const $ = cheerio.load(html)
   $('script:not([type="application/ld+json"]),style,noscript,svg').remove()
   const metadata = pageMetadata($, finalUrl)

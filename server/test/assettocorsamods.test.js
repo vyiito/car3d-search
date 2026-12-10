@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises'
 
 const provider = providers.find(p => p.id === 'assettocorsamods-io')
 // Fixtures inject a fetch-compatible transport; the live check exercises native HTTP/2.
-const searchAssettoCorsaMods = (query, limit) => searchNative(query, limit, { transport: globalThis.fetch })
+const searchAssettoCorsaMods = (query, limit) => searchNative(query, limit, { transport: globalThis.fetch, indexSearch: null })
 test('AssettoCorsaMods.io indexes individual cars, preserves original URL and does not infer price', () => {
   const html = '<a href="/cars/Street/mazda_rx_7_tcp_magic_high_boost_tune/"><img data-src="/images/rx7.jpg"><h3>Mazda RX-7 TCP Magic High Boost Tune</h3><span>Added 12 May 2023</span></a><a href="/tracks/USA/example/"><h3>Mazda track</h3></a><a href="/cars/Street/">Street</a>'
   const rows = assettoCorsaModsItems(html)
@@ -26,6 +26,20 @@ test('AssettoCorsaMods.io uses the public car search route', () => {
   assert.equal(url.pathname, '/search/')
   assert.equal(url.searchParams.get('partition'), 'cars')
   assert.equal(url.searchParams.get('r'), 'Mazda RX-7')
+})
+
+test('the source brand badge keeps cars searchable when their titles omit the manufacturer', () => {
+  const rows = assettoCorsaModsItems('<a href="/cars/street/skyline_r34/"><div class="ac-card-category">Cars<span class="ac-card-divider">·</span>Nissan</div><h3>Skyline R34</h3></a>')
+  assert.equal(rows[0].brand, 'Nissan')
+  assert.equal(prepareResults(rows, 'Nissan Skyline R34', provider).length, 1)
+})
+
+test('cars without a source category keep their original double-slash model URL', () => {
+  const url = 'https://assettocorsamods.io/cars//cda_bmw_f22_hgk_2025/'
+  const rows = assettoCorsaModsItems('<a class="ac-mod-card" href="/cars//cda_bmw_f22_hgk_2025/"><div class="ac-card-category">Cars · BMW</div><h3 class="ac-card-title">CDA BMW F22 HGK 2025</h3></a><a href="/cars//page2/">2</a>')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].sourceUrl, url)
+  assert.equal(prepareResults(rows, 'BMW F22 HGK', provider).length, 1)
 })
 
 test('AssettoCorsaMods.io keeps searching when the first page contains only unrelated cars', async t => {
