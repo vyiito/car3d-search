@@ -31,7 +31,13 @@ export function isCatalogCar(result) {
   try { return /^\/cars\/[^/]*\/[^/]+\/?$/i.test(new URL(result.sourceUrl).pathname) } catch { return false }
 }
 
-const hasModelIdentity = title => modelNames.test(title) || ambiguousVehicles.test(title) || /\b[a-z]{1,6}[ -]?\d+[a-z0-9]*\b/.test(title) || (hasVehicleIdentity(title) && /\b\d{2,4}[a-z]*\b/.test(title))
+function hasModelIdentity(title) {
+  if (modelNames.test(title) || ambiguousVehicles.test(title) || /\b(?:[a-z]{1,6}[ -]?\d+[a-z0-9]*|\d+[a-z]+|formula)\b/.test(title)) return true
+  const identity = title.replace(new RegExp(parts.source, 'g'), '').replace(/\b(?:garages?|road|track|circuit|pista|highway|car|race|drift|street|tuned|edition|version|spec)\b/g, '').trim()
+  return brandPatterns.some(pattern => pattern.test(identity) && identity.replace(pattern, '').trim().length > 0)
+}
+
+const overlappingNames = /\b(?:ford mustang dark horse|honda city|lincoln town car|plymouth road runner|488 pista|bumper car|mars rover|street machine|city (?:car|bus)|street (?:car|racing car)|(?:off )?road (?:car|vehicle)|track (?:car|edition|version|spec|rbms)|(?:track|race) ready|models textures|model with textures)\b/g
 
 export function isVehicleResult(result) {
   const title = words(result?.title)
@@ -45,9 +51,9 @@ export function isVehicleResult(result) {
 
   // Preserve real vehicle names and modifiers that overlap with scene words.
   // Keep critical exclusions on the unmodified title, including compound names.
-  if (catalogCar && (/\b(?:maps?|mapas?|weapons?|rifles?|pistols?|chairs?|furniture|showrooms?)\b/.test(title) || otherAssets.test(title))) return false
+  if (catalogCar && (/\b(?:maps?|mapas?|weapons?|rifles?|pistols?|chairs?|furniture|showrooms?)\b/.test(title) || otherAssets.test(title.replace(overlappingNames, ' car ')))) return false
   let subject = catalogCar && hasModelIdentity(title) ? words(result.title, false) : title
-  subject = subject.replace(/\b(?:ford mustang dark horse|honda city|lincoln town car|plymouth road runner|488 pista|bumper car|mars rover|street machine|city (?:car|bus)|street (?:car|racing car)|(?:off )?road (?:car|vehicle)|track (?:car|edition|version|spec|rbms)|(?:track|race) ready|models textures|model with textures)\b/g, ' car ')
+  subject = subject.replace(overlappingNames, ' car ')
   if (catalogCar && hasModelIdentity(subject)) {
     subject = subject.replace(/\b(?:road|track|pista|circuit|highway)\b/g, '')
     const garage = /\bgarages?\b/.exec(subject)

@@ -63,6 +63,7 @@ test('typed car cards retain track classes, tuner names and full-car component v
   for (const title of ['Chair', 'BMW E36 Map', 'Ford Rifle', 'Porsche 911 skin', 'Car Seats of Ford Mustang', 'BMW Garage', 'chassis']) assert.equal(isVehicleResult(car(title)), false, title)
   assert.ok(relevanceScore(car('Honda Accord 2010 v6 (Mugen bodykit)'), 'Honda Accord'))
   assert.ok(relevanceScore(car('Nissan Silvia S15 Garage Mak'), 'Nissan Silvia S15'))
+  for (const title of ['Ford Mustang DarkHorse Street Legal', '#Honda Accord Track', 'Ford Transit DRIFT TIResArpi', 'Aston Martin Valkyrie Track Pack', 'Chevrolet SS Nascar Road', 'Reynard 95i Road', 'Formula Lights Road']) assert.equal(isVehicleResult(car(title)), true, title)
   assert.equal(isVehicleResult({ ...car('Lotus Emira'), sourceUrl: 'https://assettocorsamods.io/tracks/street/lotus_emira/' }), false)
 })
 
