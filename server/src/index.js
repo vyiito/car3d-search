@@ -9,6 +9,7 @@ import { registerProgressiveSearchRoute } from './progressive-route.js'
 import { registerPreviewRoute } from './preview-resolver.js'
 import { createConversionService } from './conversions.js'
 import { assettoIndex } from './assettocorsamods-index.js'
+import { registerEngineRoute } from './engine-route.js'
 
 const app = express()
 const port = Number(process.env.PORT || 10000)
@@ -25,6 +26,7 @@ const conversions = createConversionService()
 conversions.register(app)
 registerProgressiveSearchRoute(app)
 registerPreviewRoute(app)
+registerEngineRoute(app)
 
 function trimCache(target, max = 120, remove = 20) {
   if (target.size <= max) return

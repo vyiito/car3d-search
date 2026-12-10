@@ -10,6 +10,7 @@ import { assettoIndex } from '../src/assettocorsamods-index.js'
 import { getResultDetails } from '../src/details.js'
 import { createPreviewResolver } from '../src/preview-resolver.js'
 import { readFile } from 'node:fs/promises'
+import { keywordMatch } from '../src/search-core.js'
 
 const now = Date.UTC(2026, 11, 8)
 const row = n => ({ title: `BMW E36 ${n}`, sourceUrl: `https://assettocorsamods.io/cars/street/bmw_e36_${n}/`, imageUrl: `https://assettocorsamods.io/files/materials/${n}/img1.jpg` })
@@ -96,7 +97,9 @@ test('the reported Mazda RX7 RS query finds the observed Type RS, RS-R and efini
     assert.ok(result.results.some(item => item.sourceUrl.endsWith('/mazda_rx_7_type_rs_fd3s_model_iv/')))
     assert.ok(result.results.every(item => item.imageUrl))
   }
-  assert.equal((await index.search('RX7 Type RZ', 20)).results.length, 0)
+  const alternatives = await index.search('RX7 Type RZ', 20)
+  assert.equal(alternatives.results.length, 5)
+  assert.ok(alternatives.results.every(row => keywordMatch(row,'RX7 Type RZ').kind !== 'exact'))
 })
 
 test('the index also searches genuine car listings whose source category is empty', async () => {

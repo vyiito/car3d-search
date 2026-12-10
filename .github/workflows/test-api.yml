@@ -9,6 +9,37 @@ on:
   workflow_dispatch:
 
 jobs:
+  engines-live:
+    name: Vehicle engine specifications
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Verify sourced engine codes and exact-code applications
+        run: |
+          node --input-type=module <<'EOF'
+          import assert from 'node:assert/strict'
+          import { engineLookup } from './src/engine-lookup.js'
+          const rx7 = await engineLookup('Mazda RX7 1998 Type RS')
+          assert.equal(rx7.status, 'identified')
+          assert.equal(rx7.engine.code, '13B-REW')
+          const supra = await engineLookup('Toyota Supra MK4 1998')
+          assert.equal(supra.status, 'choose-engine')
+          const gte = supra.options.find(engine => engine.code === '2JZ-GTE')
+          assert.ok(gte)
+          const selected = await engineLookup('Toyota Supra MK4 1998', gte.id)
+          assert.ok(selected.suggestions.some(car => /Aristo/i.test(car.query)))
+          assert.ok(selected.suggestions.every(car => !/Altezza|Progres/i.test(car.query)))
+          console.log(JSON.stringify({ rx7: rx7.engine.code, supra: selected.engine.code, related: selected.suggestions.map(car => car.query) }))
+          EOF
+
   test:
     runs-on: ubuntu-latest
     defaults:

@@ -1,4 +1,4 @@
-import { marketKind, matchesGame, normalizeFormats, isVehicleResult } from './search-core.js'
+import { marketKind, matchesGame, normalizeFormats, isVehicleResult, relevanceScore, isKnownGameQuery } from './search-core.js'
 
 export function filterResults(items, filters, skip = null) {
   const from = Number(filters.yearFrom) || null, to = Number(filters.yearTo) || null
@@ -18,7 +18,8 @@ export function filterResults(items, filters, skip = null) {
   })
 }
 
-export function sortResults(items, mode) {
+export function sortResults(items, mode, query) {
+  if (mode === 'Correspondência de palavras' && query && !isKnownGameQuery(query)) items = items.map(item => ({...item,score:relevanceScore(item,query)})).filter(item => item.score > 0)
   const relevance = (a, b) => b.score - a.score || a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
   if (mode === 'Mix de fontes') {
     const groups = new Map()

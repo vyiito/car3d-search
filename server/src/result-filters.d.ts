@@ -5,4 +5,4 @@ export interface FilterState {
   imageMode: string; yearFrom: string; yearTo: string;
 }
 export function filterResults(items: GlobalSearchResult[], filters: FilterState, skip?: string | null): GlobalSearchResult[]
-export function sortResults(items: GlobalSearchResult[], mode: string): GlobalSearchResult[]
+export function sortResults(items: GlobalSearchResult[], mode: string, query?: string): GlobalSearchResult[]

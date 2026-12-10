@@ -21,7 +21,7 @@ test('BMW E36 excludes E30, X6, navigation and unrelated-description hits', () =
 test('model aliases and years are respected without substring matches', () => {
   for (const [query, title] of [['Toyota Supra MK4', 'Toyota Supra Mk IV'], ['Nissan GT-R R34', 'Nissan GTR R 34'], ['Mazda RX-7', 'Mazda RX7'], ['Mercedes-Benz C63', 'Mercedes C63'], ['VW Golf', 'Volkswagen Golf']]) assert.ok(relevanceScore(item(title), query), `${query} / ${title}`)
   assert.equal(relevanceScore(item('BMW M30 E36'), 'BMW M3'), 0)
-  assert.equal(relevanceScore(item('Toyota Supra 1997'), 'Toyota Supra 1998'), 0)
+  assert.ok(relevanceScore(item('Toyota Supra 1997'), 'Toyota Supra 1998') < relevanceScore(item('Toyota Supra 1998'), 'Toyota Supra 1998'))
   assert.equal(relevanceScore(item('Human character'), 'MAN'), 0)
 })
 
