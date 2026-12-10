@@ -17,7 +17,10 @@ export function assettoCorsaModsItems(html, base = provider.baseUrl) {
     let url
     try { url = new URL(anchor.attr('href'), base) } catch { return }
     // Only individual car listings, never categories, tracks or skins.
-    if (!sameCatalogHost(url.href, provider.baseUrl) || !/^\/cars\/[^/]+\/[^/]+\/?$/i.test(url.pathname)) return
+    if (!sameCatalogHost(url.href, provider.baseUrl) || !/^\/cars\/[^/]*\/[^/]+\/?$/i.test(url.pathname)) return
+    // Some real cars have an empty category (/cars//slug/). Require a model
+    // card in that case so /cars//page2/ and other navigation stay excluded.
+    if (url.pathname.startsWith('/cars//') && !anchor.is('.ac-mod-card') && !anchor.find('.ac-card-title').length) return
     if (anchor.closest('header,footer,nav,aside,[class*="related"],[class*="recommend"]').length) return
     url.search = ''; url.hash = ''
     let slug

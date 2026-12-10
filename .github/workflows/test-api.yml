@@ -174,7 +174,7 @@ jobs:
           assert.ok(results.some(item => item.imageUrl), 'No preview images')
           for (const item of results) {
             assert.equal(new URL(item.sourceUrl).hostname.replace(/^www\./,''), 'assettocorsamods.io')
-            assert.match(new URL(item.sourceUrl).pathname, /^\/cars\/[^/]+\/[^/]+\/?$/)
+            assert.match(new URL(item.sourceUrl).pathname, /^\/cars\/[^/]*\/[^/]+\/?$/)
             assert.equal(item.game, 'Assetto Corsa')
             assert.equal(item.isFree, null)
           }

@@ -98,3 +98,10 @@ test('the reported Mazda RX7 RS query finds the observed Type RS, RS-R and efini
   }
   assert.equal((await index.search('RX7 Type RZ', 20)).results.length, 0)
 })
+
+test('the index also searches genuine car listings whose source category is empty', async () => {
+  const model = { title: 'CDA BMW F22 HGK 2025', sourceUrl: 'https://assettocorsamods.io/cars//cda_bmw_f22_hgk_2025/' }
+  const index = createAssettoIndex({ now: () => now, fetchIndex: async () => response(snapshot([model])) })
+  assert.equal((await index.search('BMW F22 HGK', 20)).results[0].sourceUrl, model.sourceUrl)
+  assert.equal((await index.findModel(model.sourceUrl)).model.title, model.title)
+})

@@ -5,7 +5,7 @@ import { previewUrl } from './preview-url.js'
 export const ASSETTO_INDEX_URL = 'https://raw.githubusercontent.com/vyiito/car3d-search/catalog-data/assettocorsamods.json'
 const MAX_AGE = 7 * 24 * 60 * 60 * 1000
 const carUrl = value => {
-  try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password && /^(?:www\.)?assettocorsamods\.io$/.test(u.hostname) && /^\/cars\/[^/]+\/[^/]+\/?$/.test(u.pathname) ? u.href : null } catch { return null }
+  try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password && /^(?:www\.)?assettocorsamods\.io$/.test(u.hostname) && /^\/cars\/[^/]*\/[^/]+\/?$/.test(u.pathname) && !/^\/cars\/\/page\d+\/?$/i.test(u.pathname) ? u.href : null } catch { return null }
 }
 
 export function createAssettoIndex({ fetchIndex = (...args) => globalThis.fetch(...args), now = Date.now, cacheMs = 900000 } = {}) {

@@ -34,6 +34,14 @@ test('the source brand badge keeps cars searchable when their titles omit the ma
   assert.equal(prepareResults(rows, 'Nissan Skyline R34', provider).length, 1)
 })
 
+test('cars without a source category keep their original double-slash model URL', () => {
+  const url = 'https://assettocorsamods.io/cars//cda_bmw_f22_hgk_2025/'
+  const rows = assettoCorsaModsItems('<a class="ac-mod-card" href="/cars//cda_bmw_f22_hgk_2025/"><div class="ac-card-category">Cars · BMW</div><h3 class="ac-card-title">CDA BMW F22 HGK 2025</h3></a><a href="/cars//page2/">2</a>')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].sourceUrl, url)
+  assert.equal(prepareResults(rows, 'BMW F22 HGK', provider).length, 1)
+})
+
 test('AssettoCorsaMods.io keeps searching when the first page contains only unrelated cars', async t => {
   const requests = []
   t.mock.method(globalThis, 'fetch', async value => {
