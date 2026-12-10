@@ -89,7 +89,7 @@ export function parseEngineApplications(html, engine, currentVehicle) {
 async function wikiRequest(params,signal) {
   const response = await fetch('https://en.wikipedia.org/w/api.php?'+new URLSearchParams({...params,format:'json',formatversion:'2',maxlag:'5'}),{
     headers:{'user-agent':'VJ3DSearch/1.0 (+https://github.com/vyiito/car3d-search)',accept:'application/json'},
-    signal:AbortSignal.any([signal,AbortSignal.timeout(8000)]),
+    signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]),
   })
   if (!response.ok) throw new Error(`Wikipedia HTTP ${response.status}`)
   const reader = response.body.getReader(), chunks = []; let size = 0
@@ -122,7 +122,7 @@ export function createEngineLookup({requestJson=wikiRequest,now=Date.now}={}) {
     if (pending.has(key)) return pending.get(key)
     if (pending.size >= 20) throw new Error('A consulta de motores está ocupada. Tente novamente em instantes.')
     const task = limit(async()=>{
-      const signal = AbortSignal.timeout(18000)
+      const signal = AbortSignal.timeout(25000)
       const lookupQuery = plan.tokens.filter(token=>Number(token)!==plan.year).join(' ')
       let candidates = []
       for (const search of [...new Set([lookupQuery,[...plan.brandTerms,plan.anchor].join(' ')])]) {

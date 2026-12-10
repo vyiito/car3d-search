@@ -54,9 +54,10 @@ test('engine lookup asks for the exact option and searches suggested cars in a n
   await page.goto('/?q=Toyota+Supra+MK4+1998')
   const panel=page.getByRole('region',{name:'Carros com o mesmo motor'})
   await expect(panel.getByRole('combobox',{name:'Escolher motor'})).toBeVisible()
-  await expect(panel.getByRole('link',{name:/BUSCAR NO VJ/})).toHaveCount(0)
+  await expect(panel.locator('.engineSuggestionList a')).toHaveCount(0)
   await panel.getByRole('combobox',{name:'Escolher motor'}).selectOption(options[1].id)
-  const link=panel.getByRole('link',{name:/BUSCAR NO VJ.*Toyota Aristo/})
+  const link=panel.getByRole('link',{name:/Pesquisar Toyota Aristo/})
+  await expect(panel).not.toContainText('BUSCAR NO VJ')
   await expect(link).toBeVisible()
   await expect(link).toHaveAttribute('target','_blank')
   await expect(link).toHaveAttribute('rel','noopener noreferrer')
@@ -67,6 +68,26 @@ test('engine lookup asks for the exact option and searches suggested cars in a n
   const popup=await popupPromise
   await expect(popup).toHaveURL(/q=Toyota\+Aristo\+V300\+JZS161/)
   await popup.close()
+})
+
+test('engine lookup recovers one transient failure but does not retry an access denial',async({page})=>{
+  await mockSearch(page,4)
+  let transient=0,denied=0
+  await page.route(url=>url.pathname==='/api/engines',async route=>{
+    const q=new URL(route.request().url()).searchParams.get('q')||''
+    if(q.includes('Mazda')){denied++;return route.fulfill({status:503,json:{status:'unavailable',retryable:false,error:'Access denied'}})}
+    transient++
+    if(transient===1)return route.fulfill({status:503,json:{status:'unavailable',retryable:true,error:'Timed out'}})
+    return route.fulfill({json:{status:'identified',vehicle:'Honda Civic Type R',engine:{id:'1111111111111111',code:'B16B',label:'B16B',generation:'EK9',from:1997,to:2000},options:[],sources:[],suggestions:[]}})
+  })
+  await page.goto('/?q=Honda+Civic+Type+R+2000')
+  const panel=page.getByRole('region',{name:'Carros com o mesmo motor'})
+  await expect(panel.getByRole('heading',{name:'B16B',exact:true})).toBeVisible()
+  expect(transient).toBe(2)
+  await page.getByRole('textbox',{name:'Pesquisar veículos'}).fill('Mazda RX7 1998')
+  await page.locator('.searchBox button').click()
+  await expect(panel.getByRole('button',{name:'CONSULTAR NOVAMENTE'})).toBeVisible()
+  expect(denied).toBe(1)
 })
 
 test('unique cards, combined filters, removable chips and pagination', async ({ page }) => {
