@@ -105,3 +105,25 @@ test('the index also searches genuine car listings whose source category is empt
   assert.equal((await index.search('BMW F22 HGK', 20)).results[0].sourceUrl, model.sourceUrl)
   assert.equal((await index.findModel(model.sourceUrl)).model.title, model.title)
 })
+
+test('indexed searches do not wait behind slow sources occupying the shared queue', async () => {
+  const indexed = providers.find(p => p.id === 'assettocorsamods-io')
+  const slow = { id: 'slow-source', name: 'Slow source', baseUrl: 'https://example.com', buildUrl: () => 'https://example.com/search' }
+  const started = Promise.withResolvers(), blocked = Promise.withResolvers()
+  const index = createAssettoIndex({ now: () => now, fetchIndex: async () => response(snapshot([row(1)])) })
+  const engine = createSearchEngine({ concurrency: 1, providerList: [slow, indexed], adapterMap: new Map([
+    [slow.id, async () => { started.resolve(); await blocked.promise; return { results: [], pagesFetched: 1, stopReason: 'exhausted' } }],
+    [indexed.id, index.search],
+  ]) })
+  const busy = engine('BMW', { sourceIds: [slow.id] })
+  await started.promise
+  let timer
+  try {
+    const result = await Promise.race([
+      engine('BMW', { sourceIds: [indexed.id] }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Indexed search waited for an unrelated source')), 1000) }),
+    ])
+    assert.equal(result.results.length, 1)
+    assert.equal(result.sources[0].status, 'ok')
+  } finally { clearTimeout(timer); blocked.resolve(); await busy }
+})
