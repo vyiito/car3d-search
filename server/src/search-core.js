@@ -1,4 +1,4 @@
-import { isVehicleResult } from './vehicle-scope.js'
+import { isVehicleResult, isCatalogCar } from './vehicle-scope.js'
 export { isVehicleResult } from './vehicle-scope.js'
 
 // Shared by the API and UI so matching, identities and facets agree.
@@ -100,7 +100,7 @@ export function relevanceScore(result, query) {
   const tokens = fullQuery.split(' ').filter(token => token && !QUERY_NOISE.has(token))
   if (!title || (!result.isModelListing && CATEGORY_TITLE.test(title))) return 0
   if (PART_TITLE.test(title) && !PART_TITLE.test(fullQuery)) return 0
-  if (PART_PHRASE.test(title) && !PART_PHRASE.test(fullQuery)) return 0
+  if (PART_PHRASE.test(title) && !PART_PHRASE.test(fullQuery) && !isCatalogCar(result)) return 0
   if (ACCESSORY_PHRASE.test(title) && !ACCESSORY_PHRASE.test(fullQuery)) return 0
   if (!tokens.length) return 1
   const gameQuery = GAME_ALIASES.has(fullQuery)

@@ -54,6 +54,18 @@ test('a non-vehicle category URL overrides title and copied vehicle metadata', (
   for (const path of ['/maps/BMW-E36', '/weapons/car', '/tracks/Ferrari', '/liveries/Porsche-911']) assert.equal(isVehicleResult(row('BMW E36', { sourceUrl: 'https://example.com' + path })), false)
 })
 
+test('typed car cards retain track classes, tuner names and full-car component variants', () => {
+  const car = title => row(title, { sourceId: 'assettocorsamods-io', sourceUrl: 'https://assettocorsamods.io/cars/Track/example/', vehicleEvidence: 'catalog', isModelListing: true })
+  for (const title of ['Lotus Emira', 'BMW M3 E46 Track', 'Plymouth Road Runner', 'Lola T95 Road', '- AiO.v2 - GravyGarage Nissan S15', 'Mazda RX-7 Pandem BOSS Drift TIResArpi', 'Nissan Silvia S15 Garage Mak', 'Honda Accord 2010 v6 (Mugen bodykit)', 'Jaguar XJR5 chassis #004', 'Porsche 911 Mid-Engine 2.1 Turbo']) {
+    assert.equal(isVehicleResult(car(title)), true, title)
+    assert.ok(relevanceScore(car(title), title), title)
+  }
+  for (const title of ['Chair', 'BMW E36 Map', 'Ford Rifle', 'Porsche 911 skin', 'Car Seats of Ford Mustang', 'BMW Garage', 'chassis']) assert.equal(isVehicleResult(car(title)), false, title)
+  assert.ok(relevanceScore(car('Honda Accord 2010 v6 (Mugen bodykit)'), 'Honda Accord'))
+  assert.ok(relevanceScore(car('Nissan Silvia S15 Garage Mak'), 'Nissan Silvia S15'))
+  assert.equal(isVehicleResult({ ...car('Lotus Emira'), sourceUrl: 'https://assettocorsamods.io/tracks/street/lotus_emira/' }), false)
+})
+
 test('vehicle filtering runs before final result limits and cached SSE/REST delivery', async () => {
   const provider = { id: 'done3d', name: 'Done3D', baseUrl: 'https://done3d.com', buildUrl: () => 'https://done3d.com' }
   const engine = createSearchEngine({ providerList: [provider], adapterMap: new Map([['done3d', async () => ({ results: [...nonVehicles.map(title => row(title)), row('BMW E36')], pagesFetched: 1, stopReason: 'exhausted' })]]) })
