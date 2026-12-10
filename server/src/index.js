@@ -8,6 +8,7 @@ import { searchReferencePack, buildReferenceZip } from './reference-engine.js'
 import { registerProgressiveSearchRoute } from './progressive-route.js'
 import { registerPreviewRoute } from './preview-resolver.js'
 import { createConversionService } from './conversions.js'
+import { assettoIndex } from './assettocorsamods-index.js'
 
 const app = express()
 const port = Number(process.env.PORT || 10000)
@@ -104,4 +105,10 @@ app.get('/api/download', async (req, res) => {
   try { const details = await cachedDetails(sourceId, sourceUrl); if (!details.downloadUrl) return res.status(404).send('No confirmed direct download is available for this asset.'); const target = new URL(details.downloadUrl); if (!['http:', 'https:'].includes(target.protocol)) return res.status(400).send('Invalid direct download URL.'); res.set('Cache-Control', 'no-store'); return res.redirect(302,target.href) }
   catch (error) { return res.status(502).send(error instanceof Error ? error.message : 'Download resolution failed.') }
 })
+try {
+  const catalog = await assettoIndex.warm()
+  console.log(`Assetto catalog ready: ${catalog.totalModels} listings (${catalog.generatedAt})`)
+} catch (error) {
+  console.warn('Assetto catalog startup load failed:', error instanceof Error ? error.message : String(error))
+}
 app.listen(port, '0.0.0.0', () => console.log(`VJ 3D Search API listening on 0.0.0.0:${port}`))

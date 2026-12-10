@@ -127,3 +127,27 @@ test('indexed searches do not wait behind slow sources occupying the shared queu
     assert.equal(result.sources[0].status, 'ok')
   } finally { clearTimeout(timer); blocked.resolve(); await busy }
 })
+
+test('startup can load and validate the catalog before the first user search', async () => {
+  let calls = 0
+  const index = createAssettoIndex({ now: () => now, fetchIndex: async () => { calls++; return response(snapshot([row(1)])) } })
+  const ready = await index.warm()
+  assert.equal(ready.totalModels, 1)
+  assert.equal(ready.complete, true)
+  assert.equal((await index.search('BMW')).results.length, 1)
+  assert.equal(calls, 1)
+})
+
+test('a failed cold index does not pause later catalog recovery for five minutes', async () => {
+  const provider = providers.find(p => p.id === 'assettocorsamods-io')
+  let calls = 0
+  const engine = createSearchEngine({ providerList: [provider], adapterMap: new Map([[provider.id, async () => {
+    if (++calls === 1) throw new Error('HTTP 403')
+    return { results: [row(1)], pagesFetched: 0, stopReason: 'exhausted', indexSnapshot: { complete: true } }
+  }]]) })
+  assert.equal((await engine('BMW')).sources[0].status, 'error')
+  const recovered = await engine('BMW E36')
+  assert.equal(recovered.sources[0].status, 'ok')
+  assert.equal(recovered.results.length, 1)
+  assert.equal(calls, 2)
+})

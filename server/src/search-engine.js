@@ -111,6 +111,9 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
         if (!options.signal?.aborted) {
           const accessFailure = source.status === 'error' && ['blocked', 'access-required', 'rate-limit', 'maintenance'].includes(source.failureKind)
             && (!source.pagesFetched || source.failureKind !== 'blocked')
+            // A denied native fallback says nothing about recovery of the
+            // independent synchronized index. Keep the short failure cache.
+            && !(provider.id === 'assettocorsamods-io' && source.failureKind === 'blocked')
           const ttl = accessFailure ? source.failureKind === 'rate-limit' ? 60000 : accessBackoffMs : source.status === 'error' || source.coverage.status === 'partial' ? failureCacheTtlMs : cacheTtlMs
           if (accessFailure) { source.retryAt = new Date(Date.now() + ttl).toISOString(); backoff.set(provider.id, { until: Date.now() + ttl, checkedAt: source.checkedAt, failure: { ...failure } }) }
           else if (source.status === 'ok') backoff.delete(provider.id)

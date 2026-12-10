@@ -16,7 +16,7 @@ export function createAssettoIndex({ fetchIndex = (...args) => globalThis.fetch(
     if (pending) return pending
     pending = (async () => {
       try {
-        const response = await fetchIndex(ASSETTO_INDEX_URL, { signal: AbortSignal.timeout(10000), headers: { accept: 'application/octet-stream', 'user-agent': 'VJ3DSearch/1.0 (+https://github.com/vyiito/car3d-search)' } })
+        const response = await fetchIndex(ASSETTO_INDEX_URL, { signal: AbortSignal.timeout(20000), headers: { accept: 'application/octet-stream', 'user-agent': 'VJ3DSearch/1.0 (+https://github.com/vyiito/car3d-search)' } })
         if (!response.ok) throw new Error(`Catalog index HTTP ${response.status}`)
         const reader = response.body.getReader(), chunks = []; let bytes = 0
         try {
@@ -43,6 +43,7 @@ export function createAssettoIndex({ fetchIndex = (...args) => globalThis.fetch(
   }
   const metadata = data => ({ generatedAt: data.generatedAt, totalModels: data.items.length, pagesFetched: data.pagesFetched, totalPages: data.totalPages, complete: data.complete })
   return {
+    async warm() { return metadata(await load()) },
     async search(query, limit = 60, offset = 0) {
       const data = await load(), matches = prepareResults(data.items, query, {}, Number.MAX_SAFE_INTEGER)
       const start = Math.max(0, Math.floor(Number(offset) || 0)), size = Math.max(1, Math.min(Number(limit) || 60, 200))
