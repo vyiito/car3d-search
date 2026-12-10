@@ -10,7 +10,7 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
   searchTimeoutMs = 65000, cacheTtlMs = Number(process.env.CACHE_TTL_MS || 600000), failureCacheTtlMs = 5000, accessBackoffMs = 300000 }) {
   const cache = new Map(), backoff = new Map(), flights = new Map()
   const limit = pLimit(Number.isInteger(concurrency) && concurrency > 0 ? concurrency : 8)
-  const priority = ['renderhub', 'sketchfab', '3dwarehouse', 'gta5-mods', 'blendkit', 'assettohub', 'brasil-simulator-mods', '3drush']
+  const priority = ['assettocorsamods-io', 'renderhub', 'sketchfab', '3dwarehouse', 'gta5-mods', 'blendkit', 'assettohub', 'brasil-simulator-mods', '3drush']
   const rank = provider => { const index = priority.indexOf(provider.id); return index < 0 ? priority.length : index }
   const remember = (key, value) => { cache.delete(key); cache.set(key, value); if (cache.size > 400) cache.delete(cache.keys().next().value) }
 
@@ -20,7 +20,7 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
     const requestSignal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
     const ordered = [...selected].sort((a, b) => rank(a) - rank(b))
     const completed = await Promise.all(ordered.map(provider => {
-      const cacheKey = `${provider.id}|${normalizeText(query)}|${perSource}|${options.expanded ? 'expanded' : 'standard'}`
+      const cacheKey = `${provider.id}|${normalizeText(query)}|${perSource}|${options.expanded ? 'expanded' : 'standard'}|${options.indexOffset || 0}`
       const hit = cache.get(cacheKey)
       let searchUrl = provider.browseUrl || provider.baseUrl
       try { searchUrl = provider.buildUrl(query) } catch {}
@@ -40,7 +40,7 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
       return limit(async () => {
         const started = Date.now()
         const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(options.expanded ? 50000 : providerTimeoutMs)])
-        const state = { signal, deadlineAt: Math.min(searchDeadlineAt, started + (options.expanded ? 50000 : providerTimeoutMs)), maxPages: options.expanded ? 40 : provider.id === 'mediafire-rr3' ? 16 : provider.id === 'vosan' ? 24 : 8, requests: [], progress: null }
+        const state = { signal, indexOffset: options.indexOffset || 0, deadlineAt: Math.min(searchDeadlineAt, started + (options.expanded ? 50000 : providerTimeoutMs)), maxPages: options.expanded ? 40 : provider.id === 'mediafire-rr3' ? 16 : provider.id === 'vosan' ? 24 : 8, requests: [], progress: null }
         let payload, error, settled = false, published = ''
         state.onCheckpoint = progress => {
           if (settled || signal.aborted) return
@@ -65,7 +65,7 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
             if (signal.aborted) abort()
           })
           if (payload?.error || payload?.status === 'error') error = payload.error || 'Source search failed.'
-          if (!error && !payload?.pagesFetched && !payload?.results?.length) error = 'A fonte não forneceu uma página de resultados.'
+          if (!error && !payload?.pagesFetched && !payload?.results?.length && !payload?.indexSnapshot) error = 'A fonte não forneceu uma página de resultados.'
         } catch (failure) {
           error = signal.aborted ? 'Tempo limite da consulta excedido.' : failure instanceof Error ? failure.message : 'Source search failed.'
           payload = state.progress || payload
@@ -101,7 +101,7 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
         const source = { provider: provider.id, name: provider.name, searchUrl,
           status: error ? 'error' : 'ok', count: results.length,
           pagesFetched: Number(payload?.pagesFetched || 0), durationMs: Date.now() - started, checkedAt: new Date().toISOString(), ...(stale ? { cached: true, stale: true, cachedAt: hit.entry.source.cachedAt || hit.entry.source.checkedAt } : {}),
-          ...(failure || {}), coverage,
+          ...(failure || {}), ...(payload?.indexSnapshot ? { indexSnapshot: payload.indexSnapshot } : {}), coverage,
         }
         const entry = { source, results }
         if (!options.signal?.aborted) {
@@ -133,7 +133,7 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
     if (options.sourceIds?.some(id => !providerList.some(provider => provider.id === id))) return Promise.reject(new Error('Unknown provider'))
     if (options.signal?.aborted) return Promise.reject(options.signal.reason)
     const perSource = parsePerSource(options.perSource, options.expanded ? 200 : 60, options.expanded ? 200 : 80)
-    const key = `${normalizeText(query)}|${perSource}|${options.expanded ? 'expanded' : 'standard'}|${selected.map(provider => provider.id).sort().join(',')}|${Boolean(options.refresh)}`
+    const key = `${normalizeText(query)}|${perSource}|${options.expanded ? 'expanded' : 'standard'}|${selected.map(provider => provider.id).sort().join(',')}|${Boolean(options.refresh)}|${options.indexOffset || 0}`
     let flight = flights.get(key)
     if (!flight) {
       flight = { controller: new AbortController(), listeners: new Set(), events: new Map(), consumers: 0, done: false }

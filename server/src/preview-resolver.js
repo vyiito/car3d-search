@@ -3,6 +3,7 @@ import pLimit from 'p-limit'
 import { providers } from './providers.js'
 import { pageImages } from './preview-images.js'
 import { sourceFetch as fetch } from './http2-fetch.js'
+import { assettoIndex } from './assettocorsamods-index.js'
 
 function providerUrl(provider, value) {
   const url = new URL(value)
@@ -43,7 +44,7 @@ async function fetchPreviewPage(url, provider) {
   throw new Error('Too many preview redirects')
 }
 
-export function createPreviewResolver({ providerList = providers, fetchPage = fetchPreviewPage, concurrency = 4, now = Date.now } = {}) {
+export function createPreviewResolver({ providerList = providers, fetchPage = fetchPreviewPage, indexLookup = assettoIndex.findModel, concurrency = 4, now = Date.now } = {}) {
   const cache = new Map(), pending = new Map(), limit = pLimit(concurrency)
   return async function resolvePreview(sourceId, value) {
     const provider = providerList.find(item => item.id === sourceId)
@@ -60,7 +61,12 @@ export function createPreviewResolver({ providerList = providers, fetchPage = fe
           const page = await fetchPage(url, provider)
           images = pageImages(cheerio.load(page.html), page.url || url)
         }
-      } catch (failure) { error = failure.message }
+      } catch (failure) {
+        error = failure.message
+        if (sourceId === 'assettocorsamods-io') {
+          try { const indexed = await indexLookup(url); if (indexed?.model?.imageUrl) { images = [indexed.model.imageUrl]; error = undefined } } catch {}
+        }
+      }
       const payload = { sourceId, sourceUrl: url, imageUrl: images[0] || null, images, ...(error ? { error } : {}) }
       cache.set(key, { expires: now() + (error ? 30000 : images.length ? 900000 : 120000), payload })
       if (cache.size > 600) cache.delete(cache.keys().next().value)

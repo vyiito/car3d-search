@@ -94,7 +94,7 @@ export default function ResultDetailView({ result, onClose, onEnriched }: Props)
         </section>
 
         <aside className="assetInfoColumn">
-          <div className="assetDetailStatus">{loading ? <><LoaderCircle className="spin" size={15}/> ANALISANDO PÁGINA ORIGINAL</> : error ? <>DETALHES PARCIAIS · FONTE NÃO ANALISADA</> : <><Check size={14}/> DADOS DA FONTE ATUALIZADOS</>}</div>
+          <div className="assetDetailStatus">{loading ? <><LoaderCircle className="spin" size={15}/> ANALISANDO PÁGINA ORIGINAL</> : error ? <>DETALHES PARCIAIS · FONTE NÃO ANALISADA</> : detail.indexSnapshot ? <>DADOS DO CATÁLOGO · {new Date(detail.indexSnapshot.generatedAt).toLocaleDateString('pt-BR')}</> : <><Check size={14}/> DADOS DA FONTE ATUALIZADOS</>}</div>
           <div className="assetTitleBlock"><span className="assetKicker"><CarFront size={13}/> {detail.vehicleClass} · {detail.game || (detail.sourceType === 'game-mods' ? 'GAME MOD' : '3D ASSET')}</span><h1>{detail.title}</h1><div className="assetTags"><span>{priceLabel}</span>{confirmedDownloadHref && <span>DOWNLOAD DIRETO CONFIRMADO</span>}{viewerUrl && <span>VIEWER 3D</span>}{detail.game && <span>{detail.game}</span>}{detail.year && <span>{detail.year}</span>}</div></div>
 
           <div className="assetPrimaryActions">

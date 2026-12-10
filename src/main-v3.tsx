@@ -337,10 +337,11 @@ function App(){
     expansionRef.current?.abort();expansionRef.current=controller
     setExpandingSource(sourceId);setExpansionError(null)
     try{
-      const payload=await expandedSourceSearch(submittedQuery,sourceId,controller.signal)
+      const offset=sourceStatuses.find(source=>source.provider===sourceId)?.indexSnapshot?.nextOffset||0
+      const payload=await expandedSourceSearch(submittedQuery,sourceId,controller.signal,offset)
       if(controller.signal.aborted)return
       setRemoteResults(current=>mergeSearchResults(current,payload.results))
-      payload.sources.forEach(source=>setSourceStatuses(current=>upsertSourceStatus(current,source)))
+      payload.sources.forEach(source=>setSourceStatuses(current=>upsertSourceStatus(current,offset>0?{...source,count:(current.find(item=>item.provider===source.provider)?.count||0)+source.count}:source)))
     }catch(error){if(!controller.signal.aborted)setExpansionError('Não foi possível ampliar esta fonte. Os resultados anteriores foram mantidos.')}
     finally{if(!controller.signal.aborted)setExpandingSource(null)}
   }

@@ -3,8 +3,9 @@ import { providers } from './providers.js'
 import { linkImages } from './preview-images.js'
 import { crawlCatalog, sameCatalogHost, fetchCatalogPage } from './catalog-crawler.js'
 import { isGameQuery, vehicleQueryVariants } from './query-plan.js'
-import { searchFetch } from './search-context.js'
+import { searchFetch, searchContext } from './search-context.js'
 import { http2Fetch } from './http2-fetch.js'
+import { assettoIndex } from './assettocorsamods-index.js'
 
 const provider = providers.find(item => item.id === 'assettocorsamods-io')
 const clean = value => String(value || '').replace(/\s+/g, ' ').trim()
@@ -44,7 +45,10 @@ export function assettoCorsaModsItems(html, base = provider.baseUrl) {
   return [...items.values()]
 }
 
-export async function searchAssettoCorsaMods(query, limit = 60, { transport = http2Fetch } = {}) {
+export async function searchAssettoCorsaMods(query, limit = 60, { transport = http2Fetch, indexSearch = assettoIndex.search } = {}) {
+  if (indexSearch) {
+    try { const indexed = await indexSearch(query, limit, searchContext()?.indexOffset || 0); if (indexed) return indexed } catch {}
+  }
   const variants = isGameQuery(query) ? [''] : vehicleQueryVariants(query)
   return crawlCatalog({
     seeds: variants.map(value => provider.buildUrl(value)), query, limit, provider, concurrency: 1, stopOnAccessDenied: true,

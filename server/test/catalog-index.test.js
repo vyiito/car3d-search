@@ -32,3 +32,21 @@ test('a failed page stops scheduling the rest of the catalog', async () => {
   await new Promise(resolve => setTimeout(resolve, 50))
   assert.ok(visits.length <= 3, `Continued after denial: ${visits.length} requests`)
 })
+
+test('collects newly advertised tail pages when uploads grow the catalog during a scan', async () => {
+  let firstVisits = 0
+  const visits = []
+  const readPage = async url => {
+    const page = Number(new URL(url).searchParams.get('page') || 1); visits.push(page)
+    if (page === 1) firstVisits++
+    const growing = firstVisits > 1, count = growing ? 3 : 2
+    const id = growing ? page === 1 ? 'new' : String(page - 1) : String(page)
+    return `<h3 id="search-results-title">${count} mods found</h3><a href="/cars/street/bmw_e36_${id}/"><h3>BMW E36 ${id}</h3></a><a href="?page=${count}">${count}</a>`
+  }
+  const result = await collectAssettoCatalog({ readPage, delayMs: 0 })
+  assert.ok(visits.includes(3))
+  assert.equal(result.pagesFetched, 3)
+  assert.equal(result.items.length, 3)
+  assert.equal(result.reportedModels, 3)
+  assert.equal(result.complete, true)
+})

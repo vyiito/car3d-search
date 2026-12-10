@@ -6,13 +6,14 @@ import { gunzipSync, inflateSync, brotliDecompressSync } from 'node:zlib'
 export async function http2Fetch(value, options = {}) {
   const initial = new URL(value)
   if (!['https:', 'http:'].includes(initial.protocol) || initial.username || initial.password) throw new Error('Invalid HTTP/2 URL')
+  if (options.session && options.sessionOrigin !== initial.origin) throw new Error('HTTP/2 session is outside the source origin')
   const method = (options.method || 'GET').toUpperCase()
   if (!['GET', 'HEAD'].includes(method)) throw new Error('HTTP/2 source reader only supports GET and HEAD')
   const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs || 12000)]) : AbortSignal.timeout(options.timeoutMs || 12000)
   const maxBytes = options.maxBytes || 4_000_000
   const headers = Object.fromEntries(new Headers(options.headers).entries())
   for (const key of ['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'host']) delete headers[key]
-  headers['accept-encoding'] = 'identity'
+  headers['accept-encoding'] ||= 'identity'
 
   async function read(url) {
     signal.throwIfAborted()
@@ -23,14 +24,17 @@ export async function http2Fetch(value, options = {}) {
         if (settled) return
         settled = true
         signal.removeEventListener('abort', abort)
-        stream?.destroy(); session?.destroy()
+        stream?.destroy()
+        session?.removeListener('error', sessionError)
+        if (!options.session) session?.destroy()
         if (error) reject(error); else resolve(response)
       }
       const abort = () => finish(signal.reason)
+      const sessionError = error => finish(error)
       signal.addEventListener('abort', abort, { once: true })
       try {
-        session = http2.connect(url.origin)
-        session.on('error', error => finish(error))
+        session = options.session || http2.connect(url.origin)
+        session.on('error', sessionError)
         stream = session.request({ ...headers, ':method': method, ':path': url.pathname + url.search })
         stream.on('error', error => finish(error))
         stream.on('aborted', () => finish(new Error('HTTP/2 response aborted')))

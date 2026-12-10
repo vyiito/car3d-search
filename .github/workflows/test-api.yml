@@ -126,7 +126,7 @@ jobs:
 
 
   assettocorsamods-live:
-    name: AssettoCorsaMods.io live validation
+    name: AssettoCorsaMods.io catalog integration
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -160,7 +160,7 @@ jobs:
               raise SystemExit('robots.txt specifies request pacing; review adapter before live validation')
           print('Search paths are not disallowed by the checked robots policy.')
           PY
-      - name: Verify live search and previews
+      - name: Verify searchable cars and previews
         run: |
           node --input-type=module <<'EOF'
           import assert from 'node:assert/strict'

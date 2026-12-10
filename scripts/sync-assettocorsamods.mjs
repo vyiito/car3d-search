@@ -1,36 +1,44 @@
-import { writeFile, mkdir } from 'node:fs/promises'
+import { writeFile, mkdir, readFile, rename } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
-import { gzipSync } from 'node:zlib'
+import { gzipSync, gunzipSync } from 'node:zlib'
 import { setTimeout as pause } from 'node:timers/promises'
+import http2 from 'node:http2'
 import { http2Fetch } from '../server/src/http2-fetch.js'
 import { assettoCorsaModsItems } from '../server/src/assettocorsamods-adapter.js'
 import { nextCatalogPages } from '../server/src/catalog-crawler.js'
 
 const BASE = 'https://assettocorsamods.io/search/?partition=cars'
 const cheerio = createRequire(new URL('../server/package.json', import.meta.url))('cheerio')
-async function fetchPage(url) {
-  const response = await http2Fetch(url, { headers: { 'user-agent': 'VJ3DSearch/1.0 (+https://github.com/vyiito/car3d-search)', accept: 'text/html' } })
+async function fetchPage(url, options = {}) {
+  const response = await http2Fetch(url, { ...options, timeoutMs: 30000, headers: { 'user-agent': 'VJ3DSearch/1.0 (+https://github.com/vyiito/car3d-search)', accept: 'text/html', 'accept-encoding': 'gzip' } })
   if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`)
   return response.text()
 }
 
-export async function collectAssettoCatalog({ readPage = fetchPage, maxPages = 2000, concurrency = 2, delayMs = 500, progress = () => {} } = {}) {
+export async function collectAssettoCatalog({ readPage = fetchPage, maxPages = 2000, concurrency = 2, delayMs = 500, progress = () => {}, checkpoint = async () => {}, resume } = {}) {
   const startedAt = new Date().toISOString(), first = await readPage(BASE)
   const $ = cheerio.load(first)
-  const count = Number($('#search-results-title').text().replace(/[^0-9]/g, ''))
+  let count = Number($('#search-results-title').text().replace(/[^0-9]/g, ''))
+  const initialCount = count
   const firstRows = assettoCorsaModsItems(first, BASE)
   if (!count || !firstRows.length) throw new Error('Catalog structure not recognized')
-  const lastPage = Math.max(1, ...nextCatalogPages(first, BASE).map(value => Number(new URL(value).searchParams.get('page') || 1)))
+  let lastPage = Math.max(1, Math.ceil(count / firstRows.length), ...nextCatalogPages(first, BASE).map(value => Number(new URL(value).searchParams.get('page') || 1)))
   if (lastPage > maxPages || count > 50000) throw new Error('Catalog exceeds the verified collection limits')
-  const items = new Map(firstRows.map(item => [item.sourceUrl, item]))
+  const reusable = resume?.sourceId === 'assettocorsamods-io' && resume.complete === false && Date.now() - Date.parse(resume.startedAt) < 24 * 60 * 60 * 1000
+  const items = new Map([...(reusable ? resume.items : []), ...firstRows].map(item => [item.sourceUrl, item]))
+  const done = new Set(reusable ? resume.completedPages : []); done.add(1)
   let next = 2, pagesFetched = 1, stopped = false
-  const report = () => progress({ pagesFetched, totalPages: lastPage, models: items.size })
-  report()
+  const snapshot = complete => ({ schemaVersion: 1, sourceId: 'assettocorsamods-io', startedAt: reusable ? resume.startedAt : startedAt, generatedAt: new Date().toISOString(),
+    pagesFetched: done.size, totalPages: lastPage, completedPages: [...done].sort((a,b) => a-b), reportedModels: count, complete,
+    items: [...items.values()].sort((a,b) => a.sourceUrl.localeCompare(b.sourceUrl)) })
+  const report = async (complete = false) => { await checkpoint(snapshot(complete)); progress({ pagesFetched: done.size, totalPages: lastPage, models: items.size }) }
+  await report()
   await Promise.all(Array.from({ length: Math.min(3, concurrency) }, async () => {
     while (!stopped && next <= lastPage) {
       const page = next++
+      if (done.has(page)) continue
       await pause(delayMs)
       const url = new URL(BASE); url.searchParams.set('page', String(page))
       let rows
@@ -38,27 +46,54 @@ export async function collectAssettoCatalog({ readPage = fetchPage, maxPages = 2
         const html = await readPage(url.href)
         rows = assettoCorsaModsItems(html, url.href)
         if (!rows.length) throw new Error(`No catalog entries on page ${page}`)
-      } catch (error) { stopped = true; throw error }
+      } catch (error) { stopped = true; await report(); throw error }
       for (const row of rows) items.set(row.sourceUrl, row)
-      pagesFetched++
-      if (pagesFetched % 50 === 0) report()
+      done.add(page); pagesFetched = done.size
+      if (pagesFetched % 25 === 0) await report()
     }
   }))
-  // New uploads can shift offset pagination while a collection is running.
-  for (let page = 1; page <= Math.min(5, lastPage); page++) {
+  // New uploads can add tail pages and shift offsets during a long collection.
+  const latest = await readPage(BASE), current = cheerio.load(latest)
+  const currentCount = Number(current('#search-results-title').text().replace(/[^0-9]/g, ''))
+  if (!currentCount) throw new Error('Catalog count disappeared during verification')
+  count = currentCount
+  lastPage = Math.max(lastPage, Math.ceil(count / firstRows.length), ...nextCatalogPages(latest, BASE).map(value => Number(new URL(value).searchParams.get('page') || 1)))
+  if (lastPage > maxPages) throw new Error('Catalog grew beyond the collection limit')
+  for (let page = 1; page <= lastPage; page++) {
+    if (done.has(page)) continue
+    await pause(delayMs)
+    const url = new URL(BASE); url.searchParams.set('page', String(page))
+    const rows = assettoCorsaModsItems(await readPage(url.href), url.href)
+    if (!rows.length) throw new Error(`No catalog entries on new page ${page}`)
+    for (const row of rows) items.set(row.sourceUrl, row)
+    done.add(page)
+  }
+  const headPages = Math.min(lastPage, Math.max(5, Math.ceil(Math.max(0, count - initialCount) / firstRows.length) + 2))
+  for (let page = 1; page <= headPages; page++) {
     await pause(delayMs)
     const url = new URL(BASE); if (page > 1) url.searchParams.set('page', String(page))
-    for (const row of assettoCorsaModsItems(await readPage(url.href), url.href)) items.set(row.sourceUrl, row)
+    for (const row of assettoCorsaModsItems(page === 1 ? latest : await readPage(url.href), url.href)) items.set(row.sourceUrl, row)
   }
-  report()
-  return { schemaVersion: 1, sourceId: 'assettocorsamods-io', startedAt, generatedAt: new Date().toISOString(), pagesFetched, totalPages: lastPage,
-    reportedModels: count, complete: pagesFetched === lastPage, items: [...items.values()].sort((a, b) => a.sourceUrl.localeCompare(b.sourceUrl)) }
+  const complete = done.size === lastPage && items.size >= count
+  await report(complete)
+  return snapshot(complete)
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const output = process.env.ASSETTO_INDEX_OUTPUT || '.qa/assettocorsamods.json.gz'
-  const index = await collectAssettoCatalog({ progress: value => console.log(JSON.stringify(value)) })
   await mkdir(dirname(output), { recursive: true })
-  await writeFile(output, gzipSync(JSON.stringify(index), { level: 9 }))
-  console.log(JSON.stringify({ output, models: index.items.length, complete: index.complete }))
+  let resume
+  try { resume = JSON.parse(gunzipSync(await readFile(output), { maxOutputLength: 32_000_000 }).toString('utf8')) } catch {}
+  let writes = Promise.resolve()
+  const checkpoint = value => writes = writes.then(async () => { await writeFile(output + '.tmp', gzipSync(JSON.stringify(value), { level: 9 })); await rename(output + '.tmp', output) })
+  let session
+  const readPage = url => {
+    if (!session || session.closed || session.destroyed) { session = http2.connect(new URL(BASE).origin); session.on('error', () => {}) }
+    return fetchPage(url, { session, sessionOrigin: new URL(BASE).origin })
+  }
+  try {
+    const index = await collectAssettoCatalog({ resume, readPage, checkpoint, concurrency: Math.max(1, Math.min(3, Number(process.env.ASSETTO_INDEX_CONCURRENCY) || 2)), progress: value => console.log(JSON.stringify(value)) })
+    console.log(JSON.stringify({ output, models: index.items.length, complete: index.complete }))
+    if (!index.complete) process.exitCode = 1
+  } finally { session?.destroy() }
 }

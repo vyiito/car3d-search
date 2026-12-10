@@ -8,6 +8,7 @@ export interface DownloadCandidate {
 }
 
 export interface GlobalSearchResult {
+  indexSnapshot?: IndexSnapshot
   id: string
   title: string
   source: string
@@ -54,7 +55,18 @@ export interface SourceCoverage {
   failedPages: Array<{ url: string; error: string }>
 }
 
+export interface IndexSnapshot {
+  generatedAt: string
+  totalModels: number
+  pagesFetched: number
+  totalPages: number
+  complete: boolean
+  totalMatches?: number
+  nextOffset?: number | null
+}
+
 export interface SourceSearchStatus {
+  indexSnapshot?: IndexSnapshot
   provider: string
   name: string
   status: 'ok' | 'error'
@@ -98,8 +110,9 @@ export async function globalSearch(query: string, signal?: AbortSignal, perSourc
   return { ...payload, results: payload.results.map((item: GlobalSearchResult) => normalizeSearchResult(item)).filter((item: GlobalSearchResult | null) => item && isVehicleResult(item)) }
 }
 
-export async function expandedSourceSearch(query: string, sourceId: string, signal?: AbortSignal): Promise<GlobalSearchResponse> {
+export async function expandedSourceSearch(query: string, sourceId: string, signal?: AbortSignal, indexOffset = 0): Promise<GlobalSearchResponse> {
   const params = new URLSearchParams({ q: query, source: sourceId, depth: 'expanded', perSource: '200', refresh: '1' })
+  if (indexOffset > 0) params.set('indexOffset', String(indexOffset))
   const response = await fetch(`${API_BASE}/api/search?${params}`, { signal: requestSignal(signal) })
   if (!response.ok) throw await responseError(response)
   const payload = await response.json()
