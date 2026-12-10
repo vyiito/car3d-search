@@ -316,7 +316,7 @@ function App(){
   const formatCounts=useMemo(()=>countValues(applyFilters(uiResults,'format'),r=>normalizeFormats(r.formats)),[uiResults,priceMode,kind,vehicleClass,selectedSources,selectedGames,downloadMode,imageMode,yearFrom,yearTo])
   const priceCounts=useMemo(()=>{const map=new Map<string,number>();applyFilters(uiResults,'price').forEach(r=>map.set(marketKind(r),(map.get(marketKind(r))||0)+1));return map},[uiResults,kind,vehicleClass,selectedFormats,selectedSources,selectedGames,downloadMode,imageMode,yearFrom,yearTo])
   const vehicleCounts=useMemo(()=>countValues(applyFilters(uiResults,'vehicle'),r=>[r.vehicleClass]),[uiResults,priceMode,kind,selectedFormats,selectedSources,selectedGames,downloadMode,imageMode,yearFrom,yearTo])
-  const sourceRows=useMemo(()=>facetRows(sourceCounts,selectedSources),[sourceCounts,selectedSources])
+  const sourceRows=useMemo(()=>facetRows(new Map([...providers.map(provider=>[provider.id,0] as [string,number]),...sourceCounts]),selectedSources),[sourceCounts,selectedSources])
   const gameRows=useMemo(()=>facetRows(gameCounts,selectedGames),[gameCounts,selectedGames])
   const formatRows=useMemo(()=>facetRows(formatCounts,selectedFormats),[formatCounts,selectedFormats])
 

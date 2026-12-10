@@ -90,6 +90,19 @@ test('navigation source selection uses IDs and brand navigation does not reload'
   await expect(page.locator('.card')).toHaveCount(12)
 })
 
+test('registered sources remain discoverable in filters even without current matches', async ({ page }) => {
+  await mockSearch(page, 2)
+  await page.goto('/?q=BMW+E36')
+  await expect(page.locator('.card')).toHaveCount(2)
+  const source = page.locator('.sourcesFacetSection').getByRole('button', { name: /AssettoCorsaMods\.io/ })
+  await expect(source).toBeVisible()
+  await expect(source).toContainText('0')
+  await page.locator('.topbar nav').getByRole('link', { name: 'FONTES', exact: true }).click()
+  await page.getByPlaceholder('Filtrar fontes...').fill('AssettoCorsaMods')
+  await expect(page.locator('.vjHubCard:visible')).toHaveCount(1)
+  await expect(page.locator('.vjHubCard:visible')).toContainText('AssettoCorsaMods.io')
+})
+
 test('unknown price, invalid year range, keyboard details and distinct favorites', async ({ page }) => {
   await mockSearch(page, 12)
   await page.goto('/?q=BMW+E36')
