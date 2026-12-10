@@ -16,7 +16,7 @@ export function readSearchState(search: string) {
     downloadMode: option('download', ['Todos', 'Direto', 'Via fonte']),
     imageMode: option('image', ['Todos', 'Com imagem', 'Sem imagem']),
     yearFrom: year('from'), yearTo: year('to'),
-    sortMode: option('sort', ['Mix de fontes', 'Relevância', 'Ano do veículo ↓', 'Menor preço', 'Maior preço', 'Nome A-Z', 'Fonte'], 'Relevância'),
+    sortMode: params.get('sort')==='Relevância' ? 'Correspondência de palavras' : option('sort', ['Mix de fontes', 'Correspondência de palavras', 'Ano do veículo ↓', 'Menor preço', 'Maior preço', 'Nome A-Z', 'Fonte'], 'Correspondência de palavras'),
     groupDuplicates: params.get('group') === '1',
   }
 }
@@ -32,7 +32,7 @@ export function writeSearchState(state: ReturnType<typeof readSearchState>) {
   for (const [key, values] of [['source', state.selectedSources], ['format', state.selectedFormats], ['game', state.selectedGames]] as const) for (const value of values) params.append(key, value)
   if (state.yearFrom) params.set('from', state.yearFrom)
   if (state.yearTo) params.set('to', state.yearTo)
-  if (state.sortMode !== 'Relevância') params.set('sort', state.sortMode)
+  if (state.sortMode !== 'Correspondência de palavras') params.set('sort', state.sortMode)
   if (state.groupDuplicates) params.set('group', '1')
   return params.toString()
 }

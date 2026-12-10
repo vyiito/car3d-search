@@ -1,5 +1,5 @@
 import pLimit from 'p-limit'
-import { prepareResults, normalizeText } from './search-core.js'
+import { prepareResults, normalizeText, vehicleQueryPlan } from './search-core.js'
 import { parsePerSource } from './search-options.js'
 import { withSearchContext } from './search-context.js'
 import { sourceFailure } from './source-failures.js'
@@ -62,12 +62,31 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
             const adapter = adapterMap.get(provider.id)
             return adapter ? adapter(query, perSource) : genericSearch(provider, query, perSource)
           })
-          payload = await new Promise((resolve, reject) => {
+          const bounded = task => new Promise((resolve, reject) => {
             const abort = () => reject(signal.reason)
             signal.addEventListener('abort', abort, { once: true })
             Promise.resolve(task).then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
             if (signal.aborted) abort()
           })
+          payload = await bounded(task)
+          const plan = vehicleQueryPlan(query)
+          const remainingPages = state.maxPages - (payload?.pagesFetched || 0)
+          const accessDenied = state.requests.some(request => !request.recovered && !request.optional && [401,402,403,429,202].includes(request.status))
+          if (plan.canBroaden && !payload?.indexSnapshot && !payload?.error && payload?.status !== 'error' && payload?.pagesFetched > 0
+            && (payload.results?.length || 0) < perSource && remainingPages > 0 && !accessDenied && state.deadlineAt-Date.now() > 4000) {
+            state.maxPages = remainingPages
+            const broader = await bounded(withSearchContext(state, () => {
+              const adapter = adapterMap.get(provider.id)
+              return adapter ? adapter(plan.broadQuery,perSource) : genericSearch(provider,plan.broadQuery,perSource)
+            })).catch(failure => ({ results: [], pagesFetched: 0, failedPages: [{ url: provider.buildUrl(plan.broadQuery), error: failure.message }] }))
+            const hasMore = payload.hasMore || broader.hasMore
+            payload = { ...payload, results: prepareResults([...(payload.results || []),...(broader.results || [])],query,provider,perSource),
+              pagesFetched: (payload.pagesFetched || 0)+(broader.pagesFetched || 0), hasMore,
+              sections: [...new Set([...(payload.sections || []),...(broader.sections || [])])],
+              totalAvailable: broader.totalAvailable ?? payload.totalAvailable,
+              failedPages: [...(payload.failedPages || []),...(broader.failedPages || []),...(broader.error ? [{url:provider.buildUrl(plan.broadQuery),error:broader.error}] : [])],
+              stopReason: hasMore ? 'result-limit' : broader.stopReason || payload.stopReason }
+          }
           if (payload?.error || payload?.status === 'error') error = payload.error || 'Source search failed.'
           if (!error && !payload?.pagesFetched && !payload?.results?.length && !payload?.indexSnapshot) error = 'A fonte não forneceu uma página de resultados.'
         } catch (failure) {

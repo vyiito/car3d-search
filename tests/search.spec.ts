@@ -20,11 +20,54 @@ async function mockSearch(page: Page, count = 64) {
       const groups = ['sketchfab', 'cgtrader'].map(id => rows.filter(row => row.sourceId === id))
       const events = [{ type: 'start', providerCount: 2 }, ...groups.map((results, index) => ({ type: 'source', source: source(index === 0 ? 'sketchfab' : 'cgtrader', results.length), results, completed: index + 1 })), { type: 'done', providerCount: 2, completed: 2, totalResults: count }]
       await route.fulfill({ contentType: 'text/event-stream', body: events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('') })
-    } else if (url.pathname === '/api/details') await route.fulfill({ json: { title: 'BMW E36 1', downloadUrl: null, gallery: [], formats: ['OBJ'], year: 1994 } })
+    } else if (url.pathname === '/api/engines') await route.fulfill({json:{status:'needs-model',engine:null,options:[],suggestions:[],sources:[]}})
+    else if (url.pathname === '/api/details') await route.fulfill({ json: { title: 'BMW E36 1', downloadUrl: null, gallery: [], formats: ['OBJ'], year: 1994 } })
     else await route.fulfill({ status: 503, json: { error: 'Unavailable' } })
   })
   return requests
 }
+
+test('keyword ordering puts exact RX7 variants first, then similar trims, and excludes brand-only matches',async({page})=>{
+  await mockSearch(page)
+  const titles=['Mazda RX-7 1999 Type RS','Mazda','Mazda MX-5 1998 Type RS','Mazda RX7 1998 Type R','Mazda RX-7 1998 Type RS']
+  await page.route('**/api/search/stream*',route=>{
+    const rows=titles.map((title,index)=>({...result(index),title,brand:'Mazda',year:null,score:100-index}))
+    const events=[{type:'start',providerCount:1},{type:'source',source:source('sketchfab',rows.length),results:rows,completed:1},{type:'done',providerCount:1,completed:1,totalResults:rows.length}]
+    return route.fulfill({contentType:'text/event-stream',body:events.map(event=>`data: ${JSON.stringify(event)}\n\n`).join('')})
+  })
+  await page.goto('/?q=Mazda+rx7+1998+Type+RS')
+  await expect(page.getByRole('combobox',{name:'Ordenar resultados'})).toHaveValue('Correspondência de palavras')
+  await expect(page.locator('.card h3')).toHaveText(['Mazda RX-7 1998 Type RS','Mazda RX7 1998 Type R','Mazda RX-7 1999 Type RS'])
+  await expect(page.locator('.keywordMatch').first()).toContainText('Correspondência exata')
+  await expect(page.locator('.keywordMatch').nth(1)).toContainText('Versão próxima')
+})
+
+test('engine lookup asks for the exact option and searches suggested cars in a new tab',async({page})=>{
+  await mockSearch(page,4)
+  await page.context().route(url=>url.pathname.startsWith('/api/'),route=>route.fulfill({status:503,json:{error:'Test request not supplied'}}))
+  const options=[{id:'1111111111111111',code:'2JZ-GE',generation:'A80',from:1993,to:2002},{id:'2222222222222222',code:'2JZ-GTE',generation:'A80',from:1993,to:2002}]
+  await page.route(url=>url.pathname==='/api/engines',route=>{
+    const selected=new URL(route.request().url()).searchParams.get('engine')
+    return route.fulfill({json:{status:selected?'identified':'choose-engine',vehicle:'Toyota Supra',options,engine:selected?{...options[1],label:'2JZ-GTE twin-turbo'}:null,
+      suggestions:selected?[{title:'Toyota Aristo V300 JZS161',query:'Toyota Aristo V300 JZS161'}]:[],sources:[{title:'Toyota JZ engine',url:'https://en.wikipedia.org/wiki/Toyota_JZ_engine#2JZ-GTE'}]}})
+  })
+  await page.goto('/?q=Toyota+Supra+MK4+1998')
+  const panel=page.getByRole('region',{name:'Carros com o mesmo motor'})
+  await expect(panel.getByRole('combobox',{name:'Escolher motor'})).toBeVisible()
+  await expect(panel.getByRole('link',{name:/BUSCAR NO VJ/})).toHaveCount(0)
+  await panel.getByRole('combobox',{name:'Escolher motor'}).selectOption(options[1].id)
+  const link=panel.getByRole('link',{name:/BUSCAR NO VJ.*Toyota Aristo/})
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute('target','_blank')
+  await expect(link).toHaveAttribute('rel','noopener noreferrer')
+  await page.setViewportSize({width:390,height:844})
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
+  const popupPromise=page.waitForEvent('popup')
+  await link.click()
+  const popup=await popupPromise
+  await expect(popup).toHaveURL(/q=Toyota\+Aristo\+V300\+JZS161/)
+  await popup.close()
+})
 
 test('unique cards, combined filters, removable chips and pagination', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))

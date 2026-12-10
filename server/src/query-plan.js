@@ -1,7 +1,9 @@
-import { normalizeText, isKnownGameQuery } from './search-core.js'
+import { normalizeText, isKnownGameQuery, vehicleQueryPlan } from './search-core.js'
 
 export function vehicleQueryVariants(query) {
   const normalized = normalizeText(query), variants = [String(query).trim()]
+  const plan = vehicleQueryPlan(query)
+  if (plan.canBroaden) variants.push(plan.broadQuery)
   if (/\bsupra\b/.test(normalized)) {
     if (/\bmk4\b/.test(normalized)) variants.push(query.replace(/mk[\s-]*(?:4|iv)\b/i, 'A80'))
     if (/\b(?:a80|jza80)\b/.test(normalized)) variants.push(query.replace(/\b(?:a80|jza80)\b/i, 'MK4'))
