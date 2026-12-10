@@ -9,7 +9,8 @@ export function registerEngineRoute(app,lookup=engineLookup) {
     try { const result = await lookup(query,engineId); if(!res.destroyed) res.json(result) }
     catch (error) {
       console.warn('Vehicle engine specifications unavailable:',error instanceof Error ? error.message : String(error))
-      if(!res.destroyed) res.status(503).json({status:'unavailable',error:'Não foi possível consultar as especificações do motor. Tente novamente.'})
+      const retryable = !/HTTP (?:400|401|403|404|429)|Selecione um motor/i.test(error instanceof Error ? error.message : String(error))
+      if(!res.destroyed) res.status(503).json({status:'unavailable',retryable,error:'Não foi possível consultar as especificações do motor. Tente novamente.'})
     }
   })
 }

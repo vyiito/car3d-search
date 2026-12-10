@@ -86,7 +86,7 @@ test('production counts and gaps between production periods cannot establish a m
 
 test('the engine endpoint validates choices and reports unavailable specifications without pretending no engine exists',async()=>{
   const app=express()
-  registerEngineRoute(app,async query=>{if(query==='blocked model')throw new Error('HTTP 403');return{status:'not-found',options:[],engine:null,sources:[],suggestions:[]}})
+  registerEngineRoute(app,async query=>{if(query==='blocked model')throw new Error('HTTP 403');if(query==='timeout model')throw new Error('The operation timed out');return{status:'not-found',options:[],engine:null,sources:[],suggestions:[]}})
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve))
   const base=`http://127.0.0.1:${server.address().port}/api/engines`
   try{
@@ -95,6 +95,9 @@ test('the engine endpoint validates choices and reports unavailable specificatio
     assert.equal((await(await fetch(base+'?q=unknown+model')).json()).status,'not-found')
     const unavailable=await fetch(base+'?q=blocked+model')
     assert.equal(unavailable.status,503)
-    assert.equal((await unavailable.json()).status,'unavailable')
+    const denied=await unavailable.json()
+    assert.equal(denied.status,'unavailable')
+    assert.equal(denied.retryable,false)
+    assert.equal((await(await fetch(base+'?q=timeout+model')).json()).retryable,true)
   }finally{await new Promise(resolve=>server.close(resolve))}
 })

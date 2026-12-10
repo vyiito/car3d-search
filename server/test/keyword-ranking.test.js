@@ -40,6 +40,15 @@ test('compact trim spelling is equivalent but RS-R remains a different version f
   assert.equal(keywordMatch(row('Mazda RX-7 Type RS-R 1998'),'Mazda RX7 1998 Type RS-R').kind,'exact')
 })
 
+test('broad publisher tags cannot turn a Civic SiR into an exact Type R match',()=>{
+  const q='Honda Civic Type R 2000'
+  const sir=row('2000 Honda Civic SIR 1.8 Turbo',{brand:'Honda',year:2000,isModelListing:true,tags:['civic','sir','type_r']})
+  const match=keywordMatch(sir,q)
+  assert.equal(match.kind,'similar-version')
+  assert.ok(match.missing.includes('r'))
+  assert.ok(relevanceScore(sir,q)<relevanceScore(row('2000 Honda Civic Type R'),q))
+})
+
 test('live searches add a model query without year or trim instead of reducing to the brand', () => {
   assert.ok(vehicleQueryVariants(query).some(q => /^mazda rx7$/i.test(q)))
   assert.ok(vehicleQueryVariants(query).every(q => !/^mazda$/i.test(q)))

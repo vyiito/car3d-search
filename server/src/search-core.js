@@ -118,8 +118,7 @@ export function vehicleQueryPlan(query) {
 
 export function keywordMatch(result, query) {
   const plan = vehicleQueryPlan(query), title = vehicleIdentity(result.title)
-  const tags = result.isModelListing && Array.isArray(result.tags) ? result.tags.join(' ') : ''
-  const identity = new Set(vehicleIdentity(`${result.title} ${result.brand || ''} ${canonicalGame(result.game)} ${tags}`).split(' '))
+  const identity = new Set(vehicleIdentity(`${result.title} ${result.brand || ''} ${canonicalGame(result.game)}`).split(' '))
   const year = Number.isInteger(result.year) ? result.year : Number(title.match(/\b(?:18|19|20)\d{2}\b/)?.[0]) || null
   const present = token => Number(token) === plan.year && plan.year ? year === plan.year : identity.has(token)
   const matched = plan.tokens.filter(present), missing = plan.tokens.filter(token => !present(token))
