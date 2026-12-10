@@ -10,6 +10,9 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
   searchTimeoutMs = 65000, cacheTtlMs = Number(process.env.CACHE_TTL_MS || 600000), failureCacheTtlMs = 5000, accessBackoffMs = 300000 }) {
   const cache = new Map(), backoff = new Map(), flights = new Map()
   const limit = pLimit(Number.isInteger(concurrency) && concurrency > 0 ? concurrency : 8)
+  // The synchronized catalog must stay responsive while live catalogs wait
+  // for remote servers. Its separate queue still bounds concurrent work.
+  const indexedLimit = pLimit(1)
   const priority = ['assettocorsamods-io', 'renderhub', 'sketchfab', '3dwarehouse', 'gta5-mods', 'blendkit', 'assettohub', 'brasil-simulator-mods', '3drush']
   const rank = provider => { const index = priority.indexOf(provider.id); return index < 0 ? priority.length : index }
   const remember = (key, value) => { cache.delete(key); cache.set(key, value); if (cache.size > 400) cache.delete(cache.keys().next().value) }
@@ -37,7 +40,8 @@ export function createSearchEngine({ providerList, adapterMap, genericSearch,
           coverage: { depth: 'standard', status: 'partial', hasMore: true, stopReason: 'access-backoff', sections: [], checkedSections: [], requests: [], failedPages: [], totalAvailable: null } }
         const entry = { source, results: historical, fromCache: true }; emit({ type: 'source', source, results: historical }); return entry
       }
-      return limit(async () => {
+      const schedule = provider.id === 'assettocorsamods-io' ? indexedLimit : limit
+      return schedule(async () => {
         const started = Date.now()
         const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(options.expanded ? 50000 : providerTimeoutMs)])
         const state = { signal, indexOffset: options.indexOffset || 0, deadlineAt: Math.min(searchDeadlineAt, started + (options.expanded ? 50000 : providerTimeoutMs)), maxPages: options.expanded ? 40 : provider.id === 'mediafire-rr3' ? 16 : provider.id === 'vosan' ? 24 : 8, requests: [], progress: null }
