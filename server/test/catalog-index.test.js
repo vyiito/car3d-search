@@ -50,3 +50,17 @@ test('collects newly advertised tail pages when uploads grow the catalog during 
   assert.equal(result.reportedModels, 3)
   assert.equal(result.complete, true)
 })
+
+test('reads the complete public Cars listing and follows its advertised legacy page paths', async () => {
+  const visits = []
+  const readPage = async value => {
+    const url = new URL(value); visits.push(url.pathname)
+    const page = url.pathname.match(/page(\d+)/)?.[1] || '1'
+    return `<h1>Cars</h1><h2>2 mods</h2><a href="/cars/street/bmw_e36_${page}/"><h3>BMW E36 ${page}</h3></a><nav aria-label="Pagination"><a href="/cars/page2/">2</a></nav>`
+  }
+  const result = await collectAssettoCatalog({ readPage, delayMs: 0 })
+  assert.equal(visits[0], '/cars/')
+  assert.ok(visits.includes('/cars/page2/'))
+  assert.equal(result.complete, true)
+  assert.equal(result.items.length, 2)
+})

@@ -9,7 +9,7 @@ import { http2Fetch } from '../server/src/http2-fetch.js'
 import { assettoCorsaModsItems } from '../server/src/assettocorsamods-adapter.js'
 import { nextCatalogPages } from '../server/src/catalog-crawler.js'
 
-const BASE = 'https://assettocorsamods.io/search/?partition=cars'
+const BASE = 'https://assettocorsamods.io/cars/'
 const cheerio = createRequire(new URL('../server/package.json', import.meta.url))('cheerio')
 async function fetchPage(url, options = {}) {
   const response = await http2Fetch(url, { ...options, timeoutMs: 30000, headers: { 'user-agent': 'VJ3DSearch/1.0 (+https://github.com/vyiito/car3d-search)', accept: 'text/html', 'accept-encoding': 'gzip' } })
@@ -20,17 +20,20 @@ async function fetchPage(url, options = {}) {
 export async function collectAssettoCatalog({ readPage = fetchPage, maxPages = 2000, concurrency = 2, delayMs = 500, progress = () => {}, checkpoint = async () => {}, resume } = {}) {
   const startedAt = new Date().toISOString(), first = await readPage(BASE)
   const $ = cheerio.load(first)
-  let count = Number($('#search-results-title').text().replace(/[^0-9]/g, ''))
+  const countFrom = $ => Number(($('#search-results-title').text() || $('h2').first().text()).replace(/[^0-9]/g, ''))
+  let count = countFrom($)
   const initialCount = count
   const firstRows = assettoCorsaModsItems(first, BASE)
   if (!count || !firstRows.length) throw new Error('Catalog structure not recognized')
   let lastPage = Math.max(1, Math.ceil(count / firstRows.length), ...nextCatalogPages(first, BASE).map(value => Number(new URL(value).searchParams.get('page') || 1)))
   if (lastPage > maxPages || count > 50000) throw new Error('Catalog exceeds the verified collection limits')
-  const reusable = resume?.sourceId === 'assettocorsamods-io' && resume.complete === false && Date.now() - Date.parse(resume.startedAt) < 24 * 60 * 60 * 1000
+  const legacyPages = $('a[href]').toArray().some(node => /^\/cars\/page2\/$/.test($(node).attr('href')))
+  const pageUrl = page => { const url = new URL(legacyPages ? `page${page}/` : BASE, BASE); if (!legacyPages) url.searchParams.set('page', String(page)); return url.href }
+  const reusable = resume?.sourceId === 'assettocorsamods-io' && resume.collectionUrl === BASE && resume.complete === false && Date.now() - Date.parse(resume.startedAt) < 24 * 60 * 60 * 1000
   const items = new Map([...(reusable ? resume.items : []), ...firstRows].map(item => [item.sourceUrl, item]))
   const done = new Set(reusable ? resume.completedPages : []); done.add(1)
   let next = 2, pagesFetched = 1, stopped = false
-  const snapshot = complete => ({ schemaVersion: 1, sourceId: 'assettocorsamods-io', startedAt: reusable ? resume.startedAt : startedAt, generatedAt: new Date().toISOString(),
+  const snapshot = complete => ({ schemaVersion: 1, sourceId: 'assettocorsamods-io', collectionUrl: BASE, startedAt: reusable ? resume.startedAt : startedAt, generatedAt: new Date().toISOString(),
     pagesFetched: done.size, totalPages: lastPage, completedPages: [...done].sort((a,b) => a-b), reportedModels: count, complete,
     items: [...items.values()].sort((a,b) => a.sourceUrl.localeCompare(b.sourceUrl)) })
   const report = async (complete = false) => { await checkpoint(snapshot(complete)); progress({ pagesFetched: done.size, totalPages: lastPage, models: items.size }) }
@@ -40,7 +43,7 @@ export async function collectAssettoCatalog({ readPage = fetchPage, maxPages = 2
       const page = next++
       if (done.has(page)) continue
       await pause(delayMs)
-      const url = new URL(BASE); url.searchParams.set('page', String(page))
+      const url = new URL(pageUrl(page))
       let rows
       try {
         const html = await readPage(url.href)
@@ -54,7 +57,7 @@ export async function collectAssettoCatalog({ readPage = fetchPage, maxPages = 2
   }))
   // New uploads can add tail pages and shift offsets during a long collection.
   const latest = await readPage(BASE), current = cheerio.load(latest)
-  const currentCount = Number(current('#search-results-title').text().replace(/[^0-9]/g, ''))
+  const currentCount = countFrom(current)
   if (!currentCount) throw new Error('Catalog count disappeared during verification')
   count = currentCount
   lastPage = Math.max(lastPage, Math.ceil(count / firstRows.length), ...nextCatalogPages(latest, BASE).map(value => Number(new URL(value).searchParams.get('page') || 1)))
@@ -62,7 +65,7 @@ export async function collectAssettoCatalog({ readPage = fetchPage, maxPages = 2
   for (let page = 1; page <= lastPage; page++) {
     if (done.has(page)) continue
     await pause(delayMs)
-    const url = new URL(BASE); url.searchParams.set('page', String(page))
+    const url = new URL(pageUrl(page))
     const rows = assettoCorsaModsItems(await readPage(url.href), url.href)
     if (!rows.length) throw new Error(`No catalog entries on new page ${page}`)
     for (const row of rows) items.set(row.sourceUrl, row)
@@ -71,7 +74,7 @@ export async function collectAssettoCatalog({ readPage = fetchPage, maxPages = 2
   const headPages = Math.min(lastPage, Math.max(5, Math.ceil(Math.max(0, count - initialCount) / firstRows.length) + 2))
   for (let page = 1; page <= headPages; page++) {
     await pause(delayMs)
-    const url = new URL(BASE); if (page > 1) url.searchParams.set('page', String(page))
+    const url = new URL(page === 1 ? BASE : pageUrl(page))
     for (const row of assettoCorsaModsItems(page === 1 ? latest : await readPage(url.href), url.href)) items.set(row.sourceUrl, row)
   }
   const complete = done.size === lastPage && items.size >= count

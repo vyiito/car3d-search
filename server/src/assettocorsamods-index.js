@@ -30,6 +30,7 @@ export function createAssettoIndex({ fetchIndex = (...args) => globalThis.fetch(
           const sourceUrl = carUrl(row.sourceUrl)
           if (!sourceUrl || typeof row.title !== 'string' || !row.title.trim()) continue
           rows.set(sourceUrl, { title: row.title.slice(0, 400), sourceUrl, imageUrl: previewUrl(row.imageUrl), sourceId: 'assettocorsamods-io', source: 'AssettoCorsaMods.io', sourceType: 'game-mods', game: 'Assetto Corsa', vehicleEvidence: 'catalog', isModelListing: true,
+            brand: typeof row.brand === 'string' ? row.brand.trim().slice(0, 120) || null : null,
             formats: [], price: null, isFree: null, downloadable: null, downloadUrl: null, author: null, description: null, fileSize: null, year: row.year || null, score: 0 })
         }
         if (!rows.size) throw new Error('Empty catalog index')

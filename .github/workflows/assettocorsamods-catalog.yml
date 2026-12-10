@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: assetto-complete-catalog
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   synchronize:
@@ -36,7 +36,7 @@ jobs:
           with urllib.request.urlopen(req, timeout=15) as response:
               policy = urllib.robotparser.RobotFileParser()
               policy.parse(response.read().decode('utf-8').splitlines())
-          for path in ['/search/?partition=cars', '/search/?partition=cars&page=2']:
+          for path in ['/cars/', '/cars/page2/']:
               if not policy.can_fetch('VJ3DSearch', base + path):
                   raise SystemExit('Source policy does not allow this catalog')
           if policy.crawl_delay('VJ3DSearch') or policy.request_rate('VJ3DSearch'):

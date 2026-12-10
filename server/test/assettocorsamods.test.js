@@ -28,6 +28,12 @@ test('AssettoCorsaMods.io uses the public car search route', () => {
   assert.equal(url.searchParams.get('r'), 'Mazda RX-7')
 })
 
+test('the source brand badge keeps cars searchable when their titles omit the manufacturer', () => {
+  const rows = assettoCorsaModsItems('<a href="/cars/street/skyline_r34/"><div class="ac-card-category">Cars<span class="ac-card-divider">·</span>Nissan</div><h3>Skyline R34</h3></a>')
+  assert.equal(rows[0].brand, 'Nissan')
+  assert.equal(prepareResults(rows, 'Nissan Skyline R34', provider).length, 1)
+})
+
 test('AssettoCorsaMods.io keeps searching when the first page contains only unrelated cars', async t => {
   const requests = []
   t.mock.method(globalThis, 'fetch', async value => {

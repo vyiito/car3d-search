@@ -29,12 +29,13 @@ export function assettoCorsaModsItems(html, base = provider.baseUrl) {
     const title = heading || parentTitle || label || (simpleText && simpleText.length < 140 && !/\b(downloads?|added|power|weight)\b|\d{2}\.\d{2}\.\d{4}/i.test(simpleText) ? simpleText : slug)
     if (!title || /^(?:save|compare|download|view|details|next|previous|cars?)$/i.test(title)) return
     const imageUrl = linkImages($, anchor, base)[0] || null
+    const brand = clean(anchor.find('.ac-card-category').first().text().split('·').slice(1).join(' · ')).slice(0, 120) || null
     const year = title.match(/\b(19[3-9]\d|20[0-3]\d)\b/)
     const item = {
       title, source: provider.name, sourceId: provider.id, sourceType: 'game-mods',
       sourceUrl: url.href, imageUrl, formats: [], price: null, isFree: null,
       downloadable: null, downloadUrl: null, author: null, description: null, fileSize: null,
-      game: 'Assetto Corsa', year: year ? Number(year[1]) : null,
+      brand, game: 'Assetto Corsa', year: year ? Number(year[1]) : null,
       vehicleEvidence: 'catalog', isModelListing: true, score: 0,
     }
     const previous = items.get(url.href)
